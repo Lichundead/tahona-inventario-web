@@ -24,6 +24,7 @@ router = APIRouter(prefix="/transacciones", tags=["transacciones"])
 def read_transacciones(
     session: SessionDep,
     producto_id: uuid.UUID | None = None,
+    tipo: TipoTransaccion | None = None,
     skip: int = 0,
     limit: int = 100,
 ) -> Any:
@@ -35,6 +36,11 @@ def read_transacciones(
     if producto_id:
         count_statement = count_statement.where(Transaccion.producto_id == producto_id)
         statement = statement.where(Transaccion.producto_id == producto_id)
+
+    if tipo is not None:
+        count_statement = count_statement.where(Transaccion.tipo == tipo)
+        statement = statement.where(Transaccion.tipo == tipo)
+
     count = session.exec(count_statement).one()
     statement = (
         statement.order_by(col(Transaccion.fecha).desc()).offset(skip).limit(limit)
