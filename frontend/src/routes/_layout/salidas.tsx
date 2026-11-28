@@ -1,13 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router"
+﻿import { createFileRoute } from "@tanstack/react-router"
+
+import TransaccionForm from "@/components/Transacciones/TransaccionForm"
 
 export const Route = createFileRoute("/_layout/salidas")({
   component: Salidas,
   head: () => ({
-    meta: [
-      {
-        title: "Salidas - Tahona Inventario",
-      },
-    ],
+    meta: [{ title: "Salidas - Tahona Inventario" }],
   }),
 })
 
@@ -20,6 +18,7 @@ function Salidas() {
           Registra los insumos que salen de la bodega
         </p>
       </div>
+      <TransaccionForm tipo="salida" />
     </div>
   )
 }
