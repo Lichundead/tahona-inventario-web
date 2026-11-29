@@ -1,8 +1,9 @@
 from pathlib import Path
+from typing import Any
 
 import sentry_sdk
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from sqlalchemy.exc import IntegrityError
 from starlette.middleware.cors import CORSMiddleware
@@ -25,6 +26,28 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     generate_unique_id_function=custom_generate_unique_id,
 )
+
+# El frontend solo carga recursos propios. Los estilos inline son de Radix y
+# sonner, que los ponen desde JS.
+CSP = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next: Any) -> Response:
+    response: Response = await call_next(request)
+    response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    # La URL de /reset-password lleva el token: que no salga a otros sitios
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # /docs y /redoc cargan Swagger desde un CDN con scripts inline
+    if not request.url.path.startswith(("/docs", "/redoc")):
+        response.headers["Content-Security-Policy"] = CSP
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,

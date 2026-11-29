@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlmodel import Session
 
+from app.api.routes import login
 from app.core.config import settings
 from app.core.security import (
     create_access_token,
@@ -240,3 +241,48 @@ def test_login_bloquea_tras_varios_fallos(client: TestClient, db: Session) -> No
         assert r.status_code == 400
     r = client.post(url, data={"username": user.email, "password": password})
     assert r.status_code == 429
+
+
+def _pedir_recuperacion(client: TestClient, emails: list[str]) -> int:
+    """Pide recuperación para cada correo y devuelve cuántos correos se enviaron."""
+    with (
+        patch("app.core.config.settings.SMTP_HOST", "smtp.example.com"),
+        patch("app.api.routes.login.send_email") as send_email,
+    ):
+        for email in emails:
+            r = client.post(f"{settings.API_V1_STR}/password-recovery/{email}")
+            # Siempre la misma respuesta, con o sin límite
+            assert r.status_code == 200
+    return send_email.call_count
+
+
+def test_recovery_password_limita_por_correo(client: TestClient, db: Session) -> None:
+    login._envios.clear()
+    user = create_user(
+        session=db,
+        user_create=UserCreate(email=random_email(), password=random_lower_string()),
+    )
+    assert _pedir_recuperacion(client, [user.email] * 5) == login.MAX_ENVIOS_CORREO
+
+
+def test_recovery_password_limita_en_total(client: TestClient, db: Session) -> None:
+    login._envios.clear()
+    emails = [
+        create_user(
+            session=db,
+            user_create=UserCreate(
+                email=random_email(), password=random_lower_string()
+            ),
+        ).email
+        for _ in range(login.MAX_ENVIOS_TOTAL + 2)
+    ]
+    assert _pedir_recuperacion(client, emails) == login.MAX_ENVIOS_TOTAL
+
+
+def test_cabeceras_de_seguridad(client: TestClient) -> None:
+    r = client.get(f"{settings.API_V1_STR}/utils/health-check/")
+    assert r.headers["X-Frame-Options"] == "DENY"
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert "default-src 'self'" in r.headers["Content-Security-Policy"]
+    # Swagger carga desde un CDN: /docs queda sin CSP para que funcione
+    assert "Content-Security-Policy" not in client.get("/docs").headers

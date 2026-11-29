@@ -1,3 +1,4 @@
+import logging
 import time
 from collections import defaultdict
 from datetime import timedelta
@@ -28,6 +29,32 @@ router = APIRouter(tags=["login"])
 MAX_FALLOS = 5
 VENTANA_FALLOS = 15 * 60
 _fallos: defaultdict[str, list[float]] = defaultdict(list)
+
+# Contra el abuso de "¿Olvidaste tu contraseña?": como mucho MAX_ENVIOS_CORREO
+# correos por dirección y MAX_ENVIOS_TOTAL en total cada VENTANA_ENVIOS, para no
+# inundar un buzón ni gastar el cupo diario de Gmail (unos 500).
+# shortcut: en memoria y por réplica, igual que _fallos
+MAX_ENVIOS_CORREO = 3
+MAX_ENVIOS_TOTAL = 10
+VENTANA_ENVIOS = 60 * 60
+_envios: defaultdict[str, list[float]] = defaultdict(list)
+logger = logging.getLogger(__name__)
+
+
+def _cabe_envio(correo: str) -> bool:
+    """Apunta un envío de recuperación si cabe en los límites."""
+    ahora = time.monotonic()
+    for clave in (correo, "*"):
+        _envios[clave] = [t for t in _envios[clave] if ahora - t < VENTANA_ENVIOS]
+    if (
+        len(_envios[correo]) >= MAX_ENVIOS_CORREO
+        or len(_envios["*"]) >= MAX_ENVIOS_TOTAL
+    ):
+        logger.warning("Recuperación de contraseña limitada: no se envía el correo")
+        return False
+    _envios[correo].append(ahora)
+    _envios["*"].append(ahora)
+    return True
 
 
 @router.post("/login/access-token")
@@ -88,8 +115,9 @@ def recover_password(email: str, session: SessionDep) -> Message:
     user = crud.get_user_by_email(session=session, email=email)
 
     # Always return the same response to prevent email enumeration attacks
-    # Only send email if user actually exists
-    if user:
+    # Only send email if user actually exists. Al pasar el límite tampoco se
+    # avisa: un 429 solo para correos existentes revelaría cuáles lo son
+    if user and _cabe_envio(user.email.lower()):
         password_reset_token = generate_password_reset_token(email=email)
         email_data = generate_reset_password_email(
             email_to=user.email, email=email, token=password_reset_token
