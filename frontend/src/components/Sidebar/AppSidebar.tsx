@@ -30,6 +30,7 @@ const baseItems: Item[] = [
 export function AppSidebar() {
   const { user: currentUser } = useAuth()
 
+  // El superusuario ve además la gestión de usuarios
   const items = currentUser?.is_superuser
     ? [...baseItems, { icon: Users, title: "Usuarios", path: "/admin" }]
     : baseItems

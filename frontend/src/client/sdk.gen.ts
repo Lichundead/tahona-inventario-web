@@ -257,7 +257,7 @@ export class CategoriasService {
     /**
      * Read Categorias
      *
-     * Retrieve categorías.
+     * Lista las categorías, ordenadas por nombre.
      */
     public static readCategorias<ThrowOnError extends boolean = true>(options?: Options<categoriasReadCategoriasData, ThrowOnError>) {
         return (options?.client ?? client).get<categoriasReadCategoriasResponses, categoriasReadCategoriasErrors, ThrowOnError>({
@@ -271,7 +271,7 @@ export class CategoriasService {
     /**
      * Create Categoria
      *
-     * Create new categoría.
+     * Crea una categoría.
      */
     public static createCategoria<ThrowOnError extends boolean = true>(options: Options<categoriasCreateCategoriaData, ThrowOnError>) {
         return (options.client ?? client).post<categoriasCreateCategoriaResponses, categoriasCreateCategoriaErrors, ThrowOnError>({
@@ -289,7 +289,7 @@ export class CategoriasService {
     /**
      * Delete Categoria
      *
-     * Delete a categoría. RN-08: fails with 409 while it has productos.
+     * Borra una categoría. RN-08: responde 409 mientras tenga productos.
      */
     public static deleteCategoria<ThrowOnError extends boolean = true>(options: Options<categoriasDeleteCategoriaData, ThrowOnError>) {
         return (options.client ?? client).delete<categoriasDeleteCategoriaResponses, categoriasDeleteCategoriaErrors, ThrowOnError>({
@@ -303,7 +303,7 @@ export class CategoriasService {
     /**
      * Update Categoria
      *
-     * Update a categoría.
+     * Renombra una categoría.
      */
     public static updateCategoria<ThrowOnError extends boolean = true>(options: Options<categoriasUpdateCategoriaData, ThrowOnError>) {
         return (options.client ?? client).patch<categoriasUpdateCategoriaResponses, categoriasUpdateCategoriaErrors, ThrowOnError>({
@@ -323,7 +323,7 @@ export class ProductosService {
     /**
      * Read Productos
      *
-     * Retrieve productos with their current stock.
+     * Lista los productos con su stock actual.
      */
     public static readProductos<ThrowOnError extends boolean = true>(options?: Options<productosReadProductosData, ThrowOnError>) {
         return (options?.client ?? client).get<productosReadProductosResponses, productosReadProductosErrors, ThrowOnError>({
@@ -337,7 +337,7 @@ export class ProductosService {
     /**
      * Create Producto
      *
-     * Create new producto.
+     * Crea un producto.
      */
     public static createProducto<ThrowOnError extends boolean = true>(options: Options<productosCreateProductoData, ThrowOnError>) {
         return (options.client ?? client).post<productosCreateProductoResponses, productosCreateProductoErrors, ThrowOnError>({
@@ -355,7 +355,7 @@ export class ProductosService {
     /**
      * Delete Producto
      *
-     * Delete a producto. RN-07: fails with 409 once it has transacciones.
+     * Borra un producto. RN-07: responde 409 si ya tiene transacciones.
      */
     public static deleteProducto<ThrowOnError extends boolean = true>(options: Options<productosDeleteProductoData, ThrowOnError>) {
         return (options.client ?? client).delete<productosDeleteProductoResponses, productosDeleteProductoErrors, ThrowOnError>({
@@ -369,7 +369,7 @@ export class ProductosService {
     /**
      * Read Producto
      *
-     * Get producto by ID.
+     * Devuelve un producto por su id.
      */
     public static readProducto<ThrowOnError extends boolean = true>(options: Options<productosReadProductoData, ThrowOnError>) {
         return (options.client ?? client).get<productosReadProductoResponses, productosReadProductoErrors, ThrowOnError>({
@@ -383,7 +383,7 @@ export class ProductosService {
     /**
      * Update Producto
      *
-     * Update a producto.
+     * Edita un producto.
      */
     public static updateProducto<ThrowOnError extends boolean = true>(options: Options<productosUpdateProductoData, ThrowOnError>) {
         return (options.client ?? client).patch<productosUpdateProductoResponses, productosUpdateProductoErrors, ThrowOnError>({
@@ -403,7 +403,8 @@ export class TransaccionesService {
     /**
      * Read Transacciones
      *
-     * Retrieve transacciones, newest first, optionally for one producto.
+     * Lista las transacciones, la más reciente primero. Se pueden filtrar por
+     * producto y por tipo.
      */
     public static readTransacciones<ThrowOnError extends boolean = true>(options?: Options<transaccionesReadTransaccionesData, ThrowOnError>) {
         return (options?.client ?? client).get<transaccionesReadTransaccionesResponses, transaccionesReadTransaccionesErrors, ThrowOnError>({
@@ -417,7 +418,8 @@ export class TransaccionesService {
     /**
      * Create Transaccion
      *
-     * Register an entrada or salida. The stock is recalculated and alerts updated.
+     * Registra una entrada o una salida. El stock se recalcula y las alertas se
+     * actualizan.
      */
     public static createTransaccion<ThrowOnError extends boolean = true>(options: Options<transaccionesCreateTransaccionData, ThrowOnError>) {
         return (options.client ?? client).post<transaccionesCreateTransaccionResponses, transaccionesCreateTransaccionErrors, ThrowOnError>({
@@ -437,7 +439,8 @@ export class AlertasService {
     /**
      * Read Alertas
      *
-     * Retrieve alertas, active ones by default. Pass no estado to get all.
+     * Lista las alertas, por defecto solo las activas. Con estado vacío devuelve
+     * todas.
      */
     public static readAlertas<ThrowOnError extends boolean = true>(options?: Options<alertasReadAlertasData, ThrowOnError>) {
         return (options?.client ?? client).get<alertasReadAlertasResponses, alertasReadAlertasErrors, ThrowOnError>({
@@ -451,7 +454,8 @@ export class AlertasService {
     /**
      * Cerrar Alerta
      *
-     * Dismiss a caducidad alerta. Stock alerts close on their own once stock recovers.
+     * Descarta una alerta de caducidad. Las de stock mínimo se cierran solas
+     * cuando el stock se recupera.
      */
     public static cerrarAlerta<ThrowOnError extends boolean = true>(options: Options<alertasCerrarAlertaData, ThrowOnError>) {
         return (options.client ?? client).post<alertasCerrarAlertaResponses, alertasCerrarAlertaErrors, ThrowOnError>({

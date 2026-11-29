@@ -32,12 +32,14 @@ import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
+// Misma clave que la página de productos y el dashboard, así comparten la caché
 export const productosQueryOptions = {
   queryKey: ["productos"],
   queryFn: async () =>
     (await ProductosService.readProductos({ query: { limit: 1000 } })).data,
 }
 
+// Validación en el navegador antes de enviar. El backend vuelve a validar todo
 const formSchema = z.object({
   producto_id: z.string().min(1, { message: "Selecciona un producto" }),
   cantidad: z
@@ -63,6 +65,8 @@ interface TransaccionFormProps {
   tipo: TipoTransaccion
 }
 
+// Formulario e historial de entradas o de salidas, según la prop tipo. Lo usan
+// las páginas /entradas y /salidas
 const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
@@ -91,7 +95,8 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
   const productoSeleccionado = productosResponse?.data.find(
     (producto) => producto.id === form.watch("producto_id"),
   )
-  // CU-10: an ajuste corrects a count, it isn't a new batch, so it has no expiry date
+  // CU-10: un ajuste corrige un conteo, no es un lote nuevo, así que no lleva
+  // fecha de vencimiento
   const pideFecha =
     tipo === "entrada" &&
     !!productoSeleccionado?.alerta_caducidad &&
@@ -119,6 +124,8 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
       form.reset(defaultValues)
     },
     onError: handleError.bind(showErrorToast),
+    // Recarga stock, historiales y alertas para que todas las pantallas muestren
+    // el movimiento sin recargar la página
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["productos"] })
       queryClient.invalidateQueries({ queryKey: ["transacciones"] })
@@ -126,9 +133,10 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
     },
   })
 
-  // RN-10/RN-11: tell the user whether this movement opened or closed the stock alert.
-  // shortcut: uses the cached stock from before the movement, so a concurrent movement can make
-  // the text stale; read the alert from the API response if that ever matters
+  // RN-10/RN-11: avisa si este movimiento abrió o cerró la alerta de stock.
+  // shortcut: usa el stock en caché de antes del movimiento, así que un movimiento
+  // simultáneo puede dejar el texto desactualizado; leer la alerta de la respuesta
+  // de la API si eso llega a importar
   const avisoAlerta = (data: FormData) => {
     const producto = productosResponse?.data.find(
       (p) => p.id === data.producto_id,
@@ -154,6 +162,8 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
       return
     }
 
+    // Aviso temprano con el stock que se ve en pantalla. El que decide es el
+    // backend, que bloquea el producto y vuelve a comprobarlo (RNF-010)
     if (
       tipo === "salida" &&
       productoSeleccionado?.stock !== undefined &&

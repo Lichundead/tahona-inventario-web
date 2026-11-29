@@ -14,7 +14,8 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import useAuth from "@/hooks/useAuth"
 
-// shortcut: loads the whole catalog in one request, paginate server-side if it grows past ~1000
+// shortcut: carga todo el catálogo en una petición; paginar en el servidor si pasa
+// de unos 1000 productos
 const LIMIT = 1000
 
 export const Route = createFileRoute("/_layout/productos")({
@@ -28,6 +29,8 @@ export const Route = createFileRoute("/_layout/productos")({
   }),
 })
 
+// useSuspenseQuery suspende el componente hasta tener los datos; mientras tanto
+// se ve el esqueleto del <Suspense> de Productos
 function ProductosTableContent() {
   const { data: productos } = useSuspenseQuery({
     queryKey: ["productos"],
@@ -44,6 +47,7 @@ function ProductosTableContent() {
     )
   }
 
+  // La API devuelve categoria_id; la tabla muestra el nombre de la categoría
   const nombres = new Map(categorias.data.map((c) => [c.id, c.nombre]))
   const tableData: ProductoTableData[] = productos.data.map((p) => ({
     ...p,
@@ -65,6 +69,7 @@ function Productos() {
             Catálogo con el stock actual de cada producto
           </p>
         </div>
+        {/* Solo se ocultan los botones: la API responde 403 a un usuario normal */}
         {user?.is_superuser && (
           <div className="flex gap-2">
             <Categorias />

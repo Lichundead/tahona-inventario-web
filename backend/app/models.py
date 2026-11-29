@@ -1,3 +1,16 @@
+"""Modelos de datos de la aplicación.
+
+Cada entidad se reparte en varias clases que heredan de una base común:
+- XBase: los campos compartidos.
+- X (con table=True): la tabla de PostgreSQL.
+- XCreate y XUpdate: lo que la API acepta al crear o editar. En XUpdate todos
+  los campos son opcionales, así solo cambia lo que se envía.
+- XPublic: lo que la API devuelve.
+
+User viene de la plantilla full-stack-fastapi-template. Categoria, Producto,
+Transaccion y Alerta son el dominio de inventario de Tahona.
+"""
+
 import uuid
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -11,7 +24,7 @@ def get_datetime_utc() -> datetime:
     return datetime.now(UTC)
 
 
-# Shared properties
+# Campos comunes del usuario
 class UserBase(SQLModel):
     email: EmailStr = Field(unique=True, index=True, max_length=255)
     is_active: bool = True
@@ -19,7 +32,7 @@ class UserBase(SQLModel):
     full_name: str | None = Field(default=None, max_length=255)
 
 
-# Properties to receive via API on creation
+# Lo que la API recibe al crear un usuario
 class UserCreate(UserBase):
     password: str = Field(min_length=8, max_length=128)
 
@@ -30,7 +43,7 @@ class UserRegister(SQLModel):
     full_name: str | None = Field(default=None, max_length=255)
 
 
-# Properties to receive via API on update, all are optional
+# Lo que la API recibe al editar un usuario; todos los campos son opcionales
 class UserUpdate(SQLModel):
     email: EmailStr | None = Field(default=None, max_length=255)
     is_active: bool | None = None
@@ -49,14 +62,14 @@ class UpdatePassword(SQLModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
-# Database model, database table inferred from class name
+# Tabla de la base de datos; su nombre sale del nombre de la clase
 class User(UserBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     hashed_password: str
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
 
 
-# Properties to return via API, id is always required
+# Lo que la API devuelve; el id siempre va incluido
 class UserPublic(UserBase):
     id: uuid.UUID
     created_at: datetime | None = None
@@ -67,7 +80,7 @@ class UsersPublic(SQLModel):
     count: int
 
 
-# Categoría
+# Categoría: agrupa productos (por ejemplo, Lácteos o Harinas). El nombre es único.
 class CategoriaBase(SQLModel):
     nombre: str = Field(unique=True, min_length=1, max_length=100)
 
@@ -94,13 +107,19 @@ class CategoriasPublic(SQLModel):
     count: int
 
 
-# Producto. RN-01/RN-02: only stock_minimo is stored; stock is computed from transacciones
+# Producto. RN-01/RN-02: no hay columna de stock. El stock se calcula sumando las
+# entradas y restando las salidas (crud.stock_por_producto), así nunca se
+# desincroniza del historial de movimientos. Solo se guarda stock_minimo.
 class ProductoBase(SQLModel):
     nombre: str = Field(unique=True, index=True, min_length=1, max_length=255)
-    # Packaging unit counted in whole numbers: "bulto", "botella", "unidad"
+    # Unidad en la que se cuenta, siempre en números enteros (RN-03):
+    # "bulto", "botella", "unidad"
     unidad: str = Field(default="unidad", min_length=1, max_length=50)
     stock_minimo: int = Field(default=0, ge=0)
+    # Si es True, cada entrada exige fecha_vencimiento y el lote puede generar
+    # una alerta de caducidad (RF-023)
     alerta_caducidad: bool = True
+    # RESTRICT: PostgreSQL no deja borrar una categoría con productos (RN-08)
     categoria_id: uuid.UUID = Field(foreign_key="categoria.id", ondelete="RESTRICT")
 
 
@@ -124,6 +143,7 @@ class Producto(ProductoBase, table=True):
 class ProductoPublic(ProductoBase):
     id: uuid.UUID
     created_at: datetime | None = None
+    # No es una columna: la ruta lo calcula y lo añade a la respuesta
     stock: int = 0
 
 
@@ -132,7 +152,9 @@ class ProductosPublic(SQLModel):
     count: int
 
 
-# Transacción. RN-06: never edited or deleted; corrections are new rows with es_ajuste
+# Transacción: una entrada o una salida de stock. RN-06: nunca se edita ni se
+# borra. Para corregir un error se registra otra transacción con es_ajuste=True,
+# que solo puede hacer el superusuario (CU-10).
 class TipoTransaccion(StrEnum):
     entrada = "entrada"
     salida = "salida"
@@ -140,11 +162,15 @@ class TipoTransaccion(StrEnum):
 
 class TransaccionBase(SQLModel):
     tipo: TipoTransaccion
-    cantidad: int = Field(gt=0)  # RN-03
+    # RN-03: entera y positiva. El tipo dice si suma o resta
+    cantidad: int = Field(gt=0)
+    # Corrección después de un conteo físico, no un movimiento real
     es_ajuste: bool = False
-    # Batch expiry, required on entradas of productos with alerta_caducidad
+    # Vencimiento del lote. Obligatoria en las entradas de productos con
+    # alerta_caducidad; las salidas no la llevan (lo valida routes/transacciones.py)
     fecha_vencimiento: date | None = None
     nota: str | None = Field(default=None, max_length=255)
+    # RESTRICT: no se puede borrar un producto con movimientos (RN-07)
     producto_id: uuid.UUID = Field(foreign_key="producto.id", ondelete="RESTRICT")
 
 
@@ -153,9 +179,12 @@ class TransaccionCreate(TransaccionBase):
 
 
 class Transaccion(TransaccionBase, table=True):
+    # La base de datos también rechaza cantidades <= 0, por si algo salta la API
     __table_args__ = (CheckConstraint("cantidad > 0", name="cantidad_positiva"),)
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # La pone el servidor al registrar, en UTC; el usuario no la elige
     fecha: datetime = Field(default_factory=get_datetime_utc, index=True)
+    # Quién registró el movimiento
     usuario_id: uuid.UUID = Field(foreign_key="user.id", ondelete="RESTRICT")
 
 
@@ -170,7 +199,9 @@ class TransaccionesPublic(SQLModel):
     count: int
 
 
-# Alerta
+# Alerta: aviso que se muestra en el dashboard. Hay dos tipos: stock_minimo (el
+# stock bajó del mínimo, RN-10) y caducidad (un lote está por vencer, RF-023).
+# No se borran: al resolverse pasan a estado cerrada y guardan fecha_cierre.
 class TipoAlerta(StrEnum):
     stock_minimo = "stock_minimo"
     caducidad = "caducidad"
@@ -188,8 +219,10 @@ class Alerta(SQLModel, table=True):
     mensaje: str = Field(max_length=255)
     fecha_generacion: datetime = Field(default_factory=get_datetime_utc)
     fecha_cierre: datetime | None = None
+    # CASCADE: si se borra el producto, se borran sus alertas
     producto_id: uuid.UUID = Field(foreign_key="producto.id", ondelete="CASCADE")
-    # The entrada (batch) a caducidad alert refers to
+    # Solo en alertas de caducidad: la entrada (lote) que va a vencer. Sirve para
+    # no repetir la alerta del mismo lote
     transaccion_id: uuid.UUID | None = Field(
         default=None, foreign_key="transaccion.id", ondelete="CASCADE"
     )
@@ -211,18 +244,18 @@ class AlertasPublic(SQLModel):
     count: int
 
 
-# Generic message
+# Respuesta genérica con un mensaje
 class Message(SQLModel):
     message: str
 
 
-# JSON payload containing access token
+# Respuesta del login con el token de acceso
 class Token(SQLModel):
     access_token: str
     token_type: str = "bearer"
 
 
-# Contents of JWT token
+# Contenido del token JWT: sub es el id del usuario
 class TokenPayload(SQLModel):
     sub: str | None = None
 

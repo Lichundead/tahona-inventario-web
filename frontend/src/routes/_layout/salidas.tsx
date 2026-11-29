@@ -9,6 +9,7 @@ export const Route = createFileRoute("/_layout/salidas")({
   }),
 })
 
+// Entradas y Salidas usan el mismo formulario; solo cambia la prop tipo
 function Salidas() {
   return (
     <div className="flex flex-col gap-6">

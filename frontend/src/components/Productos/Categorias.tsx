@@ -20,6 +20,7 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
+// Diálogo para crear, renombrar y borrar categorías. Solo lo ve el superusuario
 const Categorias = () => {
   const [nueva, setNueva] = useState("")
   const [editando, setEditando] = useState<CategoriaPublic | null>(null)
@@ -58,7 +59,7 @@ const Categorias = () => {
     mutationFn: (id: string) =>
       CategoriasService.deleteCategoria({ path: { id } }),
     onSuccess: () => showSuccessToast("Categoría eliminada"),
-    // RN-08: the API answers 409 while the categoría still has productos
+    // RN-08: la API responde 409 mientras la categoría tenga productos
     onError: (err: Error) =>
       err instanceof AxiosError && err.response?.status === 409
         ? showErrorToast(

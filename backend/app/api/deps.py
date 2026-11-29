@@ -1,3 +1,7 @@
+# Dependencias de FastAPI que comparten las rutas: la sesión de base de datos y
+# el usuario que hace la petición. Una ruta las pide como parámetro (SessionDep,
+# CurrentUser) o en dependencies=[...], y FastAPI las resuelve antes de llamarla.
+
 from collections.abc import Generator
 from typing import Annotated
 
@@ -18,6 +22,7 @@ reusable_oauth2 = OAuth2PasswordBearer(
 )
 
 
+# Una sesión de base de datos por petición; se cierra al terminar la respuesta
 def get_db() -> Generator[Session]:
     with Session(engine) as session:
         yield session
@@ -27,6 +32,9 @@ SessionDep = Annotated[Session, Depends(get_db)]
 TokenDep = Annotated[str, Depends(reusable_oauth2)]
 
 
+# Lee el token JWT de la cabecera Authorization, comprueba su firma con SECRET_KEY
+# y carga el usuario cuyo id va en el campo sub. Rechaza tokens inválidos o
+# caducados y usuarios desactivados. Todas las rutas de inventario la usan.
 def get_current_user(session: SessionDep, token: TokenDep) -> User:
     try:
         payload = jwt.decode(
@@ -49,6 +57,7 @@ def get_current_user(session: SessionDep, token: TokenDep) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+# Para las rutas de administración: gestionar el catálogo y los usuarios
 def get_current_active_superuser(current_user: CurrentUser) -> User:
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="No tienes permisos suficientes")

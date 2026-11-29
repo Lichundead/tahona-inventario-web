@@ -10,6 +10,8 @@ import {
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
 
+// Solo mira si hay un token guardado. Si caducó, la primera petición falla con
+// 401 o 403 y main.tsx lleva al login
 const isLoggedIn = () => {
   return localStorage.getItem("access_token") !== null
 }
@@ -28,6 +30,7 @@ const useAuth = () => {
     const response = await LoginService.loginAccessToken({
       body: data,
     })
+    // El token JWT se guarda en el navegador y main.tsx lo envía en cada petición
     localStorage.setItem("access_token", response.data.access_token)
   }
 

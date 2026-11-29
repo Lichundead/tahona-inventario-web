@@ -1,3 +1,6 @@
+# Rutas de /api/v1/transacciones: registrar entradas y salidas y ver el historial.
+# No hay rutas para editar ni borrar movimientos (RN-06).
+
 import uuid
 from typing import Any
 
@@ -15,6 +18,8 @@ from app.models import (
     TransaccionPublic,
 )
 
+# Sin dependencia común: GET la declara aparte y POST recibe current_user, que ya
+# exige sesión iniciada
 router = APIRouter(prefix="/transacciones", tags=["transacciones"])
 
 
@@ -29,7 +34,8 @@ def read_transacciones(
     limit: int = 100,
 ) -> Any:
     """
-    Retrieve transacciones, newest first, optionally for one producto.
+    Lista las transacciones, la más reciente primero. Se pueden filtrar por
+    producto y por tipo.
     """
     count_statement = select(func.count()).select_from(Transaccion)
     statement = select(Transaccion)
@@ -56,15 +62,21 @@ def create_transaccion(
     *, session: SessionDep, current_user: CurrentUser, transaccion_in: TransaccionCreate
 ) -> Any:
     """
-    Register an entrada or salida. The stock is recalculated and alerts updated.
+    Registra una entrada o una salida. El stock se recalcula y las alertas se
+    actualizan.
     """
     producto = session.get(Producto, transaccion_in.producto_id)
     if not producto:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
-    if transaccion_in.es_ajuste and not current_user.is_superuser:  # CU-10
+    # CU-10: solo el superusuario registra ajustes. Se comprueba aquí y no con una
+    # dependencia porque depende de un campo del cuerpo de la petición
+    if transaccion_in.es_ajuste and not current_user.is_superuser:
         raise HTTPException(
             status_code=403, detail="Solo la administración puede registrar ajustes"
         )
+    # Fecha de vencimiento: la exige una entrada de un producto con
+    # alerta_caducidad, salvo que sea un ajuste (corrige un conteo, no es un lote
+    # nuevo). Una salida nunca la lleva.
     es_entrada = transaccion_in.tipo == TipoTransaccion.entrada
     if (
         es_entrada
@@ -79,6 +91,7 @@ def create_transaccion(
         raise HTTPException(
             status_code=400, detail="Las salidas no llevan fecha de vencimiento"
         )
+    # El control de stock y el bloqueo contra salidas simultáneas están en crud
     try:
         return crud.registrar_transaccion(
             session=session,

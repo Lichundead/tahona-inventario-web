@@ -5,11 +5,12 @@ import type { DataTableFeatures } from "@/components/Common/DataTable"
 import { Badge } from "@/components/ui/badge"
 import { ProductoActionsMenu } from "./ProductoActionsMenu"
 
+// Producto de la API más el nombre de su categoría, que añade la página
 export type ProductoTableData = ProductoPublic & {
   categoria: string
 }
 
-// RN-10: same rule the backend uses to open the stock_minimo alert
+// RN-10: la misma regla con que el backend abre la alerta de stock mínimo
 const stockBajo = (p: ProductoPublic) => (p.stock ?? 0) < (p.stock_minimo ?? 0)
 
 export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
