@@ -1,97 +1,122 @@
-# FastAPI Project - Deployment
+# Despliegue
 
-Deploy the project to [FastAPI Cloud](https://fastapicloud.com) with the included GitHub Actions workflow.
+La aplicación se despliega gratis con tres servicios:
 
-## Create the FastAPI Cloud Application
+| Pieza | Servicio | Qué hace |
+|---|---|---|
+| Aplicación (API + frontend) | [FastAPI Cloud](https://fastapicloud.com), plan Hobby | El backend sirve también el frontend compilado, en el mismo dominio |
+| Base de datos | [Neon](https://neon.com), plan Free | PostgreSQL |
+| Despliegue y copias | GitHub Actions | `deploy.yml` despliega al fusionar en `main`; `backup.yml` hace una copia diaria |
 
-Create an application in FastAPI Cloud and set its [Application Directory](https://fastapicloud.com/docs/builds-and-deployments/application-directory/) to `backend`.
+> **Peligro: las pruebas borran la base de datos.** `pytest` vacía todas las tablas al
+> terminar y `scripts/test.sh` borra el volumen de Docker. Nunca pongas el `DATABASE_URL`
+> de Neon en un `.env` local ni lances las pruebas contra él.
 
-Connect a PostgreSQL database using the [Neon](https://fastapicloud.com/docs/integrations/neon-integration/) or [Supabase](https://fastapicloud.com/docs/integrations/supabase-integration/) integration. Both integrations configure a `DATABASE_URL` secret automatically. You can also configure `DATABASE_URL` manually for another PostgreSQL provider.
+## Límites del plan gratuito
 
-## Configure the Application
+- **FastAPI Cloud Hobby:** 180 horas de réplica al mes, 0.1 CPU y 500 MiB. Cuando nadie usa la app, se apaga y no gasta horas; la primera petición después tarda unos segundos. Los logs duran 1 día. La documentación no dice qué pasa al gastar las 180 horas: revisa el consumo en el panel las primeras semanas.
+- **Neon Free:** 1 GB de almacenamiento por proyecto, de sobra para el inventario.
+- **Copias:** se guardan 14 días. GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad; si eso pasa, vuelve a activarlo en la pestaña **Actions**.
 
-### Environment Variables
+## Configuración inicial (una sola vez)
 
-Add these required [environment variables](https://fastapicloud.com/docs/builds-and-deployments/environment-variables/) to the FastAPI Cloud application:
+### 1. Neon
 
-* `PROJECT_NAME`: The name of the project, used in the API documentation and emails.
-* `FIRST_SUPERUSER`: The email address of the first superuser.
-* `FRONTEND_HOST`: The public URL of the application, such as the generated `https://your-app.fastapicloud.dev` URL or a custom domain.
+1. Crea un proyecto en Neon con PostgreSQL 18 o anterior (la copia usa `pg_dump` 18).
+2. Copia la cadena de conexión (`postgresql://...`). Es el `DATABASE_URL`.
 
-To enable emails, add these optional environment variables with values from your email provider:
+### 2. FastAPI Cloud
 
-* `SMTP_HOST`
-* `SMTP_USER`
-* `EMAILS_FROM_EMAIL`
+1. Crea una aplicación. En **Settings → Build & Deploy → Root Directory** pon `backend`.
+2. Conecta Neon con la [integración de Neon](https://fastapicloud.com/docs/integrations/neon-integration/). Crea el secreto `DATABASE_URL` sola.
+3. Añade estas variables de entorno:
+   - `PROJECT_NAME`: `Tahona Inventario`
+   - `FIRST_SUPERUSER`: el correo del primer superusuario
+   - `FRONTEND_HOST`: la URL pública de la app, por ejemplo `https://tahona-inventario.fastapicloud.dev`
+   - Opcional: `SENTRY_DSN` para recibir los errores (recomendado: los logs solo duran 1 día), `DIAS_AVISO_CADUCIDAD`, y `SMTP_HOST`, `SMTP_USER`, `EMAILS_FROM_EMAIL` para el correo de recuperar contraseña.
+4. Añade como **secretos**:
+   - `SECRET_KEY`
+   - `FIRST_SUPERUSER_PASSWORD`
+   - Opcional: `SMTP_PASSWORD`
 
-To enable Sentry, configure `SENTRY_DSN`.
+   Genera valores seguros con:
 
-### Secrets
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
 
-Add these required values and mark them as secrets:
+### 3. GitHub
 
-* `SECRET_KEY`: A secret key used to sign security tokens.
-* `FIRST_SUPERUSER_PASSWORD`: The password of the first superuser.
-* `DATABASE_URL`: The PostgreSQL connection URL, configured automatically when using a database integration.
+En el repositorio, **Settings → Secrets and variables → Actions**.
 
-To enable emails with an authenticated provider, add `SMTP_PASSWORD` as a secret.
+**Variables:** `PROJECT_NAME` y `FIRST_SUPERUSER`, con los mismos valores que en FastAPI Cloud.
 
-You can generate secure values for `SECRET_KEY` and `FIRST_SUPERUSER_PASSWORD` with:
+**Secretos:**
 
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(32))"
-```
+| Secreto | Valor |
+|---|---|
+| `DATABASE_URL` | La cadena de conexión de Neon |
+| `SECRET_KEY` | El mismo que en FastAPI Cloud |
+| `FIRST_SUPERUSER_PASSWORD` | La misma que en FastAPI Cloud |
+| `FASTAPI_CLOUD_TOKEN` y `FASTAPI_CLOUD_APP_ID` | Los da el comando de abajo |
+| `BACKUP_PASSPHRASE` | Una contraseña larga para cifrar las copias |
 
-## Configure Continuous Deployment
-
-The included `.github/workflows/deploy.yml` workflow builds the frontend, prepares the database, and deploys the application whenever changes are pushed to `master`. You can also run it manually from the **Actions** tab.
-
-Log in to FastAPI Cloud and configure the [deploy token](https://fastapicloud.com/docs/advanced-features/deploy-tokens/) and application ID as GitHub repository secrets:
+Para el token de despliegue:
 
 ```bash
 uv run fastapi login
-uv run fastapi cloud setup-ci --secrets-only --app-id <your-app-id>
+uv run fastapi cloud setup-ci --secrets-only --app-id <id-de-la-app>
 ```
 
-If the GitHub CLI is installed and authenticated, the command configures `FASTAPI_CLOUD_TOKEN` and `FASTAPI_CLOUD_APP_ID` automatically. Otherwise, it prints the values so you can add them in your repository under **Settings** > **Secrets and variables** > **Actions**.
+Si tienes `gh` instalado, guarda los dos secretos solo; si no, los imprime para copiarlos. El token caduca a los 365 días: vuelve a ejecutar el comando antes.
 
-The workflow runs database migrations and creates the first superuser before deploying. In the repository's **Settings** > **Secrets and variables** > **Actions** page, add these repository variables:
+> **Guarda `BACKUP_PASSPHRASE` también fuera de GitHub** (en un gestor de contraseñas).
+> GitHub no deja leer un secreto después de guardarlo, y sin esa contraseña las copias
+> no se pueden abrir.
 
-* `PROJECT_NAME`
-* `FIRST_SUPERUSER`
+## Desplegar
 
-Add these repository secrets:
+Cada vez que se fusiona un PR en `main`, `deploy.yml`:
 
-* `DATABASE_URL`
-* `SECRET_KEY`
-* `FIRST_SUPERUSER_PASSWORD`
+1. Compila el frontend en `backend/app/frontend` (`.fastapicloudignore` lo incluye en la subida aunque esté en `.gitignore`).
+2. Ejecuta `backend/scripts/prestart.sh` contra Neon: aplica las migraciones y crea el superusuario si no existe.
+3. Despliega con `fastapi deploy`.
 
-Use the same values configured in FastAPI Cloud. For `DATABASE_URL`, use the connection URL from your database provider. The database must be reachable from GitHub-hosted runners so the preparation step can connect to it.
+También se puede lanzar a mano desde **Actions → Deploy → Run workflow**.
 
-The deployment workflow performs these steps:
+### Comprobar el despliegue
 
-1. Installs and builds the frontend into `backend/app/frontend`.
-2. Runs `backend/scripts/prestart.sh` to apply database migrations and create the first superuser.
-3. Deploys the project with `uv run fastapi deploy`.
+1. `https://<tu-app>/api/v1/utils/health-check/` responde `true`.
+2. `https://<tu-app>/` muestra la pantalla de login. Si sale un 404, el frontend no se subió: revisa `.fastapicloudignore` y el log del paso **Deploy to FastAPI Cloud**.
+3. Entra con el superusuario y registra un movimiento de prueba.
 
-## URLs
+## Volver a la versión anterior
 
-Replace `your-app.fastapicloud.dev` with the URL of your FastAPI Cloud application.
+FastAPI Cloud aún no tiene botón de rollback. Revierte el commit en `main` (`git revert <commit>` en un PR) y el workflow despliega la versión anterior.
 
-Application (frontend and API): `https://your-app.fastapicloud.dev`
+Si ese despliegue traía una migración, el código anterior puede no funcionar con la base de datos nueva. Deshaz la migración desde tu máquina, con el `DATABASE_URL` de Neon solo en esa terminal:
 
-Interactive API docs: `https://your-app.fastapicloud.dev/docs`
+```bash
+cd backend
+DATABASE_URL='postgresql://...' uv run alembic downgrade -1
+```
 
-## Docker Compose
+## Copias de seguridad
 
-For deployment to your own server, see the [Docker Compose deployment guide](./deployment-docker-compose.md).
+`backup.yml` corre cada día a las 2:00 a. m. (hora de Colombia) y se puede lanzar a mano desde **Actions → Backup DB → Run workflow**. Cada copia es un artefacto `db-backup-<n>` con el archivo `backup.dump.gpg`: un `pg_dump` cifrado con `BACKUP_PASSPHRASE`.
 
-## GitHub Repository Automation
+### Restaurar una copia
 
-Install the following GitHub Apps to enable the included repository automation:
+1. Descarga el artefacto desde la ejecución del workflow y descomprímelo.
+2. Restaura (borra y vuelve a crear las tablas de la base de datos de destino):
 
-* [Latest Changes](https://github.com/apps/latest-changes) updates `release-notes.md` when a pull request is merged.
-* [PR Push](https://github.com/apps/pr-push) lets the pre-commit workflow push automated fixes to pull request branches.
-* [PR Submit](https://github.com/apps/pr-submit) lets the **Bump pre-commit hooks** and **Prepare Release** workflows create pull requests.
+   ```bash
+   gpg -d backup.dump.gpg \
+     | docker run --rm -i postgres:18 pg_restore --clean --if-exists --no-owner -d 'postgresql://...'
+   ```
 
-To publish code coverage with [Smokeshow](https://github.com/samuelcolvin/smokeshow), add `SMOKESHOW_AUTH_KEY` as a repository secret.
+   `gpg` pide la `BACKUP_PASSPHRASE`. Para practicar, restaura primero en la base de datos local (`postgresql://postgres:<contraseña>@host.docker.internal:5432/app`).
+
+## Servidor propio
+
+Para desplegar en un servidor propio con Docker Compose, consulta la [guía de Docker Compose](./deployment-docker-compose.md). En ese caso no publiques Adminer y configura tú las copias de seguridad.

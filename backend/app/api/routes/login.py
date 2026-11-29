@@ -1,3 +1,5 @@
+import time
+from collections import defaultdict
 from datetime import timedelta
 from typing import Annotated, Any
 
@@ -19,6 +21,14 @@ from app.utils import (
 
 router = APIRouter(tags=["login"])
 
+# Contra la fuerza bruta: tras MAX_FALLOS contraseñas incorrectas para un correo,
+# ese correo no puede entrar durante VENTANA_FALLOS segundos.
+# shortcut: en memoria, por réplica (hasta 3 en FastAPI Cloud Hobby) y se borra al
+# escalar a cero; si el tráfico crece, guardarlo en la base de datos o Redis
+MAX_FALLOS = 5
+VENTANA_FALLOS = 15 * 60
+_fallos: defaultdict[str, list[float]] = defaultdict(list)
+
 
 @router.post("/login/access-token")
 def login_access_token(
@@ -27,13 +37,26 @@ def login_access_token(
     """
     OAuth2 compatible token login, get an access token for future requests
     """
+    correo = form_data.username.strip().lower()
+    ahora = time.monotonic()
+    recientes = [t for t in _fallos[correo] if ahora - t < VENTANA_FALLOS]
+    if len(recientes) >= MAX_FALLOS:
+        raise HTTPException(
+            status_code=429,
+            detail="Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo",
+        )
     user = crud.authenticate(
         session=session, email=form_data.username, password=form_data.password
     )
     if not user:
+        # Tope de memoria si alguien prueba miles de correos distintos
+        if len(_fallos) > 10_000:
+            _fallos.clear()
+        _fallos[correo] = [*recientes, ahora]
         raise HTTPException(status_code=400, detail="Correo o contraseña incorrectos")
-    elif not user.is_active:
+    if not user.is_active:
         raise HTTPException(status_code=400, detail="Usuario inactivo")
+    _fallos.pop(correo, None)
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     return Token(
         access_token=security.create_access_token(
