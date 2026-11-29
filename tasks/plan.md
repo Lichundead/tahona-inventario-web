@@ -38,9 +38,9 @@ Detalle y criterios de aceptación en `tasks/todo.md`.
 ### Checkpoint: Movimientos
 
 ### Fase 3: Alertas
-- [ ] Tarea 7: Dashboard con alertas activas
+- [x] Tarea 7: Dashboard con alertas activas
 - [ ] Tarea 8: Alertas de caducidad automáticas (RF-023)
-- [ ] Tarea 9: Descartar alertas de caducidad a mano
+- [x] Tarea 9: Descartar alertas de caducidad a mano
 
 ### Checkpoint: Alertas
 

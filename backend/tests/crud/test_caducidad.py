@@ -1,3 +1,4 @@
+import uuid
 from datetime import timedelta
 
 from fastapi.testclient import TestClient
@@ -109,3 +110,37 @@ def test_salida_a_cero_cierra_y_lote_vencido_sigue_activo(db: Session) -> None:
     db.commit()
     [alerta] = alertas_caducidad(db, vencido)
     assert alerta.estado == EstadoAlerta.activa
+
+
+def test_descartar_alerta_de_caducidad(
+    client: TestClient, db: Session, normal_user_token_headers: dict[str, str]
+) -> None:
+    h = normal_user_token_headers
+    API = settings.API_V1_STR
+    producto = create_random_producto(db, alerta_caducidad=True, stock_minimo=10)
+    mover(db, producto, TipoTransaccion.entrada, 3, vence_en_dias=1)
+    [alerta] = alertas_caducidad(db, producto)
+
+    r = client.post(f"{API}/alertas/{alerta.id}/cerrar", headers=h)
+    assert r.status_code == 200
+    assert r.json()["estado"] == "cerrada"
+    assert r.json()["fecha_cierre"] is not None
+    # Doesn't come back on the next sync
+    activas = client.get(f"{API}/alertas/", headers=h).json()["data"]
+    assert str(alerta.id) not in [a["id"] for a in activas]
+    assert alertas_caducidad(db, producto)[0].estado == EstadoAlerta.cerrada
+
+    db.expire_all()
+    stock = db.exec(
+        select(Alerta).where(
+            Alerta.producto_id == producto.id,
+            Alerta.tipo == TipoAlerta.stock_minimo,
+        )
+    ).one()
+    r = client.post(f"{API}/alertas/{stock.id}/cerrar", headers=h)
+    assert r.status_code == 400
+    db.refresh(stock)
+    assert stock.estado == EstadoAlerta.activa
+
+    r = client.post(f"{API}/alertas/{uuid.uuid4()}/cerrar", headers=h)
+    assert r.status_code == 404

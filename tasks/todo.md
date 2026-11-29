@@ -180,19 +180,19 @@ Comandos de verificación:
 
 ### Tarea 7: Dashboard con alertas activas
 
-**Responsable:** B
+**Responsable:** B (hecha)
 
 **Descripción:** El dashboard (`/`) reemplaza el saludo en inglés de la plantilla por la lista de alertas activas (`AlertasService.readAlertas`): tipo, producto y mensaje, con enlace a `/productos`. Si no hay alertas, muestra un estado vacío.
 
 **Criterios de aceptación:**
-- [ ] Las alertas activas aparecen ordenadas de la más reciente a la más antigua
-- [ ] Cuando el stock se recupera, la alerta desaparece del dashboard
-- [ ] No queda texto en inglés de la plantilla en el dashboard
-- [ ] Crear un producto con `stock_minimo` > 0 abre su alerta de inmediato. Hoy `create_producto` no llama a `crud.sincronizar_alerta_stock`, y la alerta no aparece hasta el primer movimiento (prueba en `test_inventario.py`)
+- [x] Las alertas activas aparecen ordenadas de la más reciente a la más antigua
+- [x] Cuando el stock se recupera, la alerta desaparece del dashboard
+- [x] No queda texto en inglés de la plantilla en el dashboard
+- [x] Crear un producto con `stock_minimo` > 0 abre su alerta de inmediato. `create_producto` llama a `crud.sincronizar_alerta_stock` (prueba en `test_inventario.py`)
 
 **Verificación:**
-- [ ] `bun run build` y `bun run lint` pasan
-- [ ] Nuevo `frontend/tests/dashboard.spec.ts`: una salida bajo el mínimo hace aparecer la alerta, y una entrada la quita
+- [x] `bun run build` y `bun run lint` pasan
+- [x] Nuevo `frontend/tests/dashboard.spec.ts`: una salida bajo el mínimo hace aparecer la alerta, y una entrada la quita
 
 **Dependencias:** Tarea 5, solo para la prueba E2E. Con el arreglo de `create_producto`, la página puede empezarse antes.
 
@@ -233,19 +233,19 @@ Comandos de verificación:
 
 ### Tarea 9: Descartar alertas de caducidad a mano
 
-**Responsable:** A
+**Responsable:** A (hecha)
 
 **Descripción:** `POST /alertas/{id}/cerrar` cierra una alerta de caducidad: estado `cerrada` y `fecha_cierre`. Puede usarlo cualquier usuario. Las alertas de stock mínimo no se descartan a mano, porque el backend las volvería a abrir mientras el stock siga bajo (responde 400). En el dashboard, cada alerta de caducidad tiene un botón "Descartar".
 
 **Criterios de aceptación:**
-- [ ] Descartar una alerta de caducidad la quita del dashboard, y no vuelve a aparecer en la siguiente consulta
-- [ ] Intentar cerrar una alerta de stock mínimo devuelve 400, y la UI no muestra el botón
-- [ ] Cerrar una alerta que no existe devuelve 404
+- [x] Descartar una alerta de caducidad la quita del dashboard, y no vuelve a aparecer en la siguiente consulta
+- [x] Intentar cerrar una alerta de stock mínimo devuelve 400, y la UI no muestra el botón
+- [x] Cerrar una alerta que no existe devuelve 404
 
 **Verificación:**
-- [ ] Pruebas en `test_caducidad.py` o `test_inventario.py`; `uv run bash scripts/test.sh` pasa
-- [ ] Cliente regenerado; `bun run build` y `bun run lint` pasan
-- [ ] `dashboard.spec.ts`: descartar una alerta de caducidad
+- [x] Pruebas en `test_caducidad.py` o `test_inventario.py`; `uv run bash scripts/test.sh` pasa
+- [x] Cliente regenerado; `bun run build` y `bun run lint` pasan
+- [x] `dashboard.spec.ts`: descartar una alerta de caducidad
 
 **Dependencias:** Tarea 8 (A) y Tarea 7 (B), por el botón en el dashboard
 

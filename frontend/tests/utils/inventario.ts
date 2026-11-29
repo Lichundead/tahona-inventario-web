@@ -9,9 +9,10 @@ async function call(
   path: string,
   data: object,
   token?: string,
+  method: "post" | "patch" = "post",
 ) {
   const r = token
-    ? await request.post(`${api}${path}`, {
+    ? await request[method](`${api}${path}`, {
         data,
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -54,6 +55,35 @@ export async function createProducto(
       token,
     )
   }
+  return { producto, categoria }
+}
+
+// Creates a producto with a batch that expires tomorrow, so the API opens a caducidad alerta
+export async function createProductoPorVencer(request: APIRequestContext) {
+  const { producto, categoria } = await createProducto(request)
+  const { access_token: token } = await call(request, "/login/access-token", {
+    username: firstSuperuser,
+    password: firstSuperuserPassword,
+  })
+  await call(
+    request,
+    `/productos/${producto.id}`,
+    { alerta_caducidad: true },
+    token,
+    "patch",
+  )
+  const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  await call(
+    request,
+    "/transacciones/",
+    {
+      producto_id: producto.id,
+      tipo: "entrada",
+      cantidad: 3,
+      fecha_vencimiento: manana,
+    },
+    token,
+  )
   return { producto, categoria }
 }
 
