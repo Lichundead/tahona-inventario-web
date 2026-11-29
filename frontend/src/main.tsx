@@ -22,12 +22,11 @@ client.setConfig({
   auth: () => localStorage.getItem("access_token") || "",
 })
 
-// Si la API rechaza el token (caducó o no es válido), se borra y se vuelve al login
+// Si la API rechaza el token con 401 (caducó, no es válido, o el usuario se borró
+// o desactivó), se borra y se vuelve al login. Un 403 es falta de permisos: la
+// sesión sigue y el error se muestra en un toast.
 const handleApiError = (error: Error) => {
-  if (
-    error instanceof AxiosError &&
-    [401, 403].includes(error.response?.status ?? 0)
-  ) {
+  if (error instanceof AxiosError && error.response?.status === 401) {
     localStorage.removeItem("access_token")
     window.location.href = "/login"
   }
