@@ -1,3 +1,6 @@
+# Rutas de /api/v1/alertas: las alertas de stock mínimo y de caducidad que muestra
+# el dashboard.
+
 import uuid
 from typing import Any
 
@@ -30,8 +33,11 @@ def read_alertas(
     limit: int = 100,
 ) -> Any:
     """
-    Retrieve alertas, active ones by default. Pass no estado to get all.
+    Lista las alertas, por defecto solo las activas. Con estado vacío devuelve
+    todas.
     """
+    # Revisa las fechas de vencimiento antes de listar. Así el dashboard está al
+    # día sin una tarea programada que corra cada noche
     crud.sincronizar_alertas_caducidad(session=session)
     session.commit()
     count_statement = select(func.count()).select_from(Alerta)
@@ -54,13 +60,15 @@ def read_alertas(
 @router.post("/{id}/cerrar", response_model=AlertaPublic)
 def cerrar_alerta(session: SessionDep, id: uuid.UUID) -> Any:
     """
-    Dismiss a caducidad alerta. Stock alerts close on their own once stock recovers.
+    Descarta una alerta de caducidad. Las de stock mínimo se cierran solas
+    cuando el stock se recupera.
     """
     alerta = session.get(Alerta, id)
     if not alerta:
         raise HTTPException(status_code=404, detail="Alerta no encontrada")
     if alerta.tipo != TipoAlerta.caducidad:
-        # The backend would reopen it on the next movement while stock is still low
+        # Una alerta de stock cerrada a mano volvería a abrirse con el siguiente
+        # movimiento mientras el stock siga bajo
         raise HTTPException(
             status_code=400,
             detail="Las alertas de stock mínimo se cierran solas al reponer el stock",

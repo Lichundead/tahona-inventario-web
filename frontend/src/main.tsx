@@ -14,11 +14,15 @@ import { Toaster } from "./components/ui/sonner"
 import "./index.css"
 import { routeTree } from "./routeTree.gen"
 
+// El cliente de src/client lo genera scripts/generate-client.sh a partir del
+// OpenAPI del backend. Aquí se le dice a qué URL llamar y que envíe en cada
+// petición el token guardado al iniciar sesión.
 client.setConfig({
   baseURL: import.meta.env.VITE_API_URL ?? "",
   auth: () => localStorage.getItem("access_token") || "",
 })
 
+// Si la API rechaza el token (caducó o no es válido), se borra y se vuelve al login
 const handleApiError = (error: Error) => {
   if (
     error instanceof AxiosError &&
@@ -28,6 +32,8 @@ const handleApiError = (error: Error) => {
     window.location.href = "/login"
   }
 }
+// TanStack Query guarda en caché las respuestas de la API bajo una clave, como
+// ["productos"] o ["alertas"], y las vuelve a pedir cuando un cambio las invalida
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: handleApiError,

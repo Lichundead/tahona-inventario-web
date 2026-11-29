@@ -35,9 +35,13 @@ app.add_middleware(
 )
 
 
-# RT-06: constraint violations become 409 with a readable message instead of a 500
+# RT-06: cuando PostgreSQL rechaza una operación por una restricción, la API
+# responde 409 con un mensaje legible en vez de un error 500. Los mensajes van
+# en español porque el frontend los muestra tal cual al usuario.
 INTEGRITY_MESSAGES = {
-    # 23001: ON DELETE RESTRICT, 23503: other foreign key violations
+    # 23001: ON DELETE RESTRICT (borrar una categoría con productos o un producto
+    # con movimientos). 23503: otras claves foráneas. 23505: valor único
+    # repetido, como el nombre de una categoría o un producto
     "23001": "No se puede completar: el registro tiene datos asociados",
     "23503": "No se puede completar: el registro tiene datos asociados",
     "23505": "Ya existe un registro con ese nombre",
@@ -46,6 +50,7 @@ INTEGRITY_MESSAGES = {
 
 @app.exception_handler(IntegrityError)
 async def integrity_error_handler(_: Request, exc: IntegrityError) -> JSONResponse:
+    # sqlstate es el código de error de PostgreSQL que trae el driver psycopg
     sqlstate = getattr(exc.orig, "sqlstate", None)
     detail = INTEGRITY_MESSAGES.get(sqlstate or "", "Los datos no son válidos")
     return JSONResponse(status_code=409, content={"detail": detail})

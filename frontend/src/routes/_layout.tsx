@@ -9,6 +9,9 @@ import {
 } from "@/components/ui/sidebar"
 import { isLoggedIn } from "@/hooks/useAuth"
 
+// Marco común de las páginas de routes/_layout/: menú lateral, cabecera y pie.
+// Antes de cargar cualquiera de ellas comprueba la sesión y, sin token, lleva al
+// login.
 export const Route = createFileRoute("/_layout")({
   component: Layout,
   beforeLoad: async () => {

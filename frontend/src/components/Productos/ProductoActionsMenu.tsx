@@ -21,7 +21,8 @@ export const ProductoActionsMenu = ({
   const [open, setOpen] = useState(false)
   const { user } = useAuth()
 
-  // The API also rejects these for non-superusers; this only hides the menu
+  // La API también rechaza estas acciones a quien no es superusuario; aquí solo
+  // se oculta el menú
   if (!user?.is_superuser) return null
 
   return (

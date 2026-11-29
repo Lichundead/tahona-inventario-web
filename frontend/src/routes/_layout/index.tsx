@@ -41,7 +41,7 @@ function Indicador({
   Icon: LucideIcon
   valor: number
   etiqueta: string
-  // Only set while there is something to act on
+  // Solo se colorea cuando hay algo que atender
   tono?: "stock" | "caducidad"
 }) {
   return (
@@ -69,7 +69,8 @@ function Indicador({
 }
 
 function DashboardContent() {
-  // The API returns active alertas, newest first
+  // GET /alertas devuelve las alertas activas, la más reciente primero. Al
+  // pedirlas, el backend revisa también las fechas de caducidad
   const { data: alertas } = useSuspenseQuery({
     queryKey: ["alertas"],
     queryFn: async () => (await AlertasService.readAlertas()).data,
@@ -78,6 +79,7 @@ function DashboardContent() {
 
   const stock = alertas.data.filter((a) => a.tipo === "stock_minimo")
   const caducidad = alertas.data.filter((a) => a.tipo === "caducidad")
+  // Productos por id, para mostrar el nombre y el stock en cada alerta
   const porId = new Map(productos.data.map((p) => [p.id, p]))
 
   return (

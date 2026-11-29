@@ -41,6 +41,8 @@ import {
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
+// La comparte el diálogo de categorías: una categoría nueva aparece enseguida en
+// el selector de este formulario
 export const categoriasQueryOptions = {
   queryKey: ["categorias"],
   queryFn: async () =>
@@ -61,7 +63,7 @@ const formSchema = z.object({
 type FormData = z.infer<typeof formSchema>
 
 interface ProductoFormProps {
-  // Without producto the dialog creates one; with it, it edits that producto
+  // Sin producto, el diálogo crea uno nuevo; con producto, edita ese
   producto?: ProductoPublic
   trigger: ReactNode
   onSuccess?: () => void

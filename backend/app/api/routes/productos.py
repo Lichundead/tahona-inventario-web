@@ -1,3 +1,5 @@
+# Rutas de /api/v1/productos: el catálogo con el stock calculado de cada producto.
+
 import uuid
 from typing import Any
 
@@ -16,6 +18,8 @@ from app.models import (
     ProductoUpdate,
 )
 
+# Todas las rutas exigen sesión iniciada. Crear, editar y borrar exigen además
+# superusuario, con la dependencia que lleva cada una.
 router = APIRouter(
     prefix="/productos",
     tags=["productos"],
@@ -23,11 +27,14 @@ router = APIRouter(
 )
 
 
+# Convierte un Producto de la base de datos en la respuesta de la API, con su stock
 def _publico(session: Session, producto: Producto) -> ProductoPublic:
     stock = crud.get_stock(session=session, producto_id=producto.id)
     return ProductoPublic.model_validate(producto, update={"stock": stock})
 
 
+# Da un 404 claro si la categoría no existe, en vez del 409 genérico que daría la
+# clave foránea al hacer commit
 def _check_categoria(session: Session, categoria_id: uuid.UUID | None) -> None:
     if categoria_id and not session.get(Categoria, categoria_id):
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
@@ -36,9 +43,11 @@ def _check_categoria(session: Session, categoria_id: uuid.UUID | None) -> None:
 @router.get("/", response_model=ProductosPublic)
 def read_productos(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
     """
-    Retrieve productos with their current stock.
+    Lista los productos con su stock actual.
     """
     count = session.exec(select(func.count()).select_from(Producto)).one()
+    # Una sola consulta: los productos unidos a la subconsulta de stock. Con
+    # outerjoin y coalesce, un producto sin movimientos sale con stock 0
     stock = crud.stock_por_producto()
     statement = (
         select(Producto, func.coalesce(stock.c.stock, 0))
@@ -57,7 +66,7 @@ def read_productos(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
 @router.get("/{id}", response_model=ProductoPublic)
 def read_producto(session: SessionDep, id: uuid.UUID) -> Any:
     """
-    Get producto by ID.
+    Devuelve un producto por su id.
     """
     producto = session.get(Producto, id)
     if not producto:
@@ -72,12 +81,13 @@ def read_producto(session: SessionDep, id: uuid.UUID) -> Any:
 )
 def create_producto(*, session: SessionDep, producto_in: ProductoCreate) -> Any:
     """
-    Create new producto.
+    Crea un producto.
     """
     _check_categoria(session, producto_in.categoria_id)
     producto = Producto.model_validate(producto_in)
     session.add(producto)
-    # A new producto starts at 0, so any stock_minimo > 0 opens its alert now
+    # Un producto nuevo empieza con stock 0, así que un stock_minimo > 0 abre su
+    # alerta enseguida
     crud.sincronizar_alerta_stock(session=session, producto=producto)
     session.commit()
     session.refresh(producto)
@@ -93,7 +103,7 @@ def update_producto(
     *, session: SessionDep, id: uuid.UUID, producto_in: ProductoUpdate
 ) -> Any:
     """
-    Update a producto.
+    Edita un producto.
     """
     producto = session.get(Producto, id)
     if not producto:
@@ -101,7 +111,7 @@ def update_producto(
     _check_categoria(session, producto_in.categoria_id)
     producto.sqlmodel_update(producto_in.model_dump(exclude_unset=True))
     session.add(producto)
-    # A new stock_minimo can open or close the alert without any movement
+    # Cambiar el stock_minimo puede abrir o cerrar la alerta sin ningún movimiento
     crud.sincronizar_alerta_stock(session=session, producto=producto)
     session.commit()
     session.refresh(producto)
@@ -111,11 +121,13 @@ def update_producto(
 @router.delete("/{id}", dependencies=[Depends(get_current_active_superuser)])
 def delete_producto(session: SessionDep, id: uuid.UUID) -> Message:
     """
-    Delete a producto. RN-07: fails with 409 once it has transacciones.
+    Borra un producto. RN-07: responde 409 si ya tiene transacciones.
     """
     producto = session.get(Producto, id)
     if not producto:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
     session.delete(producto)
+    # Si tiene movimientos, el RESTRICT hace fallar el commit y
+    # main.integrity_error_handler responde 409
     session.commit()
     return Message(message="Producto eliminado")

@@ -32,7 +32,7 @@ const UNIDADES = [
   ["minute", 60],
 ] as const
 
-// "hace 5 minutos", "ayer"…; the exact date stays in <time dateTime>
+// Fecha relativa ("hace 5 minutos", "ayer"); la exacta queda en <time dateTime>
 function hace(iso: string) {
   const segundos = (Date.parse(iso) - Date.now()) / 1000
   for (const [unidad, s] of UNIDADES) {
@@ -50,6 +50,7 @@ function Hace({ iso }: { iso: string }) {
   )
 }
 
+// Tarjeta con título, contador y lista de alertas, o un mensaje si no hay ninguna
 function Panel({
   titulo,
   icono,
@@ -89,6 +90,8 @@ function Panel({
   )
 }
 
+// Alertas de stock mínimo. No tienen botón de descartar: se cierran solas cuando
+// una entrada repone el stock
 export function AlertasStock({
   alertas,
   productos,
@@ -138,7 +141,8 @@ export function AlertasStock({
   )
 }
 
-// Confirms first: a dismissed caducidad alert never comes back for that batch
+// Pide confirmación porque una alerta de caducidad descartada no vuelve a
+// aparecer para ese lote
 function DescartarAlerta({
   alerta,
   producto,
@@ -167,7 +171,7 @@ function DescartarAlerta({
           Descartar<span className="sr-only"> alerta de {producto}</span>
         </Button>
       </DialogTrigger>
-      {/* Cancelar is the first focusable control, so Radix focuses the safe action on open */}
+      {/* Cancelar es el primer control enfocable, así Radix enfoca la opción segura al abrir */}
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Descartar alerta de {producto}</DialogTitle>
@@ -195,6 +199,7 @@ function DescartarAlerta({
   )
 }
 
+// Lotes que vencen en DIAS_AVISO_CADUCIDAD días o menos y todavía tienen stock
 export function AlertasCaducidad({
   alertas,
   productos,

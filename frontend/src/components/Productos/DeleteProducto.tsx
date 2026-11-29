@@ -36,7 +36,8 @@ const DeleteProducto = ({ producto, onSuccess }: DeleteProductoProps) => {
       setIsOpen(false)
       onSuccess()
     },
-    // RN-07: a producto with movimientos answers 409 and the toast shows why
+    // RN-07: un producto con movimientos responde 409, y el mensaje emergente
+    // muestra el motivo que envía el backend
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["productos"] })
