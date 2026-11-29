@@ -76,7 +76,7 @@ def create_transaccion(
         )
     # Fecha de vencimiento: la exige una entrada de un producto con
     # alerta_caducidad, salvo que sea un ajuste (corrige un conteo, no es un lote
-    # nuevo). Una salida nunca la lleva.
+    # nuevo). Una salida o un ajuste nunca la lleva.
     es_entrada = transaccion_in.tipo == TipoTransaccion.entrada
     if (
         es_entrada
@@ -90,6 +90,10 @@ def create_transaccion(
     if not es_entrada and transaccion_in.fecha_vencimiento is not None:
         raise HTTPException(
             status_code=400, detail="Las salidas no llevan fecha de vencimiento"
+        )
+    if transaccion_in.es_ajuste and transaccion_in.fecha_vencimiento is not None:
+        raise HTTPException(
+            status_code=400, detail="Los ajustes no llevan fecha de vencimiento"
         )
     # El control de stock y el bloqueo contra salidas simultáneas están en crud
     try:

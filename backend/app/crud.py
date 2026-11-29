@@ -9,7 +9,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlmodel import Session, case, col, func, select
+from sqlmodel import Session, case, col, func, not_, or_, select
 
 from app.core.config import settings
 from app.core.security import get_password_hash, verify_password
@@ -152,8 +152,9 @@ def sincronizar_alertas_caducidad(
     """RF-023: crea una alerta por cada lote (entrada) que vence en
     DIAS_AVISO_CADUCIDAD días o menos, si el producto tiene alerta_caducidad y
     stock > 0. También cierra las alertas de caducidad de los productos que se
-    quedaron sin stock. No las cierra al pasar la fecha, porque un lote vencido
-    con stock es justo lo que hay que revisar.
+    quedaron sin stock o a los que se les quitó alerta_caducidad. No las cierra
+    al pasar la fecha, porque un lote vencido con stock es justo lo que hay que
+    revisar.
 
     No hay una tarea programada que revise las fechas cada día. Esta función
     corre en GET /alertas (al abrir el dashboard) y después de cada movimiento.
@@ -181,14 +182,16 @@ def sincronizar_alertas_caducidad(
             col(Transaccion.id).not_in(avisados),
         )
     )
-    # Alertas activas de productos que se quedaron sin stock
+    # Alertas activas de productos que se quedaron sin stock o que ya no
+    # controlan la caducidad
     agotadas = (
         select(Alerta)
+        .join(Producto, col(Producto.id) == Alerta.producto_id)
         .join(stock, stock.c.producto_id == Alerta.producto_id)
         .where(
             Alerta.tipo == TipoAlerta.caducidad,
             Alerta.estado == EstadoAlerta.activa,
-            stock.c.stock <= 0,
+            or_(stock.c.stock <= 0, not_(col(Producto.alerta_caducidad))),
         )
     )
     if producto_id:

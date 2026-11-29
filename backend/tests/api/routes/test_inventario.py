@@ -1,4 +1,5 @@
 import uuid
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
@@ -116,6 +117,7 @@ def test_ajuste_solo_superusuario_y_conserva_historial(
     )
     assert r.json()["count"] == 3
 
+
 def test_filtrar_transacciones_por_tipo(
     client: TestClient, normal_user_token_headers: dict[str, str], db: Session
 ) -> None:
@@ -149,6 +151,7 @@ def test_filtrar_transacciones_por_tipo(
     assert r_salidas.json()["count"] == 1
     assert all(t["tipo"] == "entrada" for t in entradas_data)
     assert all(t["tipo"] == "salida" for t in salidas_data)
+
 
 def test_fecha_vencimiento_segun_producto(
     client: TestClient, normal_user_token_headers: dict[str, str], db: Session
@@ -297,3 +300,40 @@ def test_superusuario_gestiona_categorias(
     assert r.json()["nombre"] == "Lácteos y huevos"
     assert client.delete(f"{API}/categorias/{id}", headers=h).status_code == 200
     assert client.delete(f"{API}/categorias/{id}", headers=h).status_code == 404
+
+
+def test_desactivar_alerta_caducidad_cierra_sus_alertas(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    h = superuser_token_headers
+    p = create_random_producto(db, alerta_caducidad=True)
+    manana = (date.today() + timedelta(days=1)).isoformat()
+    mover(client, h, p.id, "entrada", 5, fecha_vencimiento=manana)
+    assert len(alertas(client, h, p.id, "activa")) == 1
+    r = client.patch(
+        f"{API}/productos/{p.id}", headers=h, json={"alerta_caducidad": False}
+    )
+    assert r.status_code == 200
+    assert alertas(client, h, p.id, "activa") == []
+
+
+def test_ajuste_no_lleva_fecha_de_vencimiento(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    # Un ajuste corrige un conteo, no es un lote: no puede generar alerta de caducidad
+    h = superuser_token_headers
+    p = create_random_producto(db, alerta_caducidad=True)
+    manana = (date.today() + timedelta(days=1)).isoformat()
+    r = mover(client, h, p.id, "entrada", 5, es_ajuste=True, fecha_vencimiento=manana)
+    assert r.status_code == 400
+    assert stock(client, h, p.id) == 0
+
+
+def test_editar_producto_con_campo_nulo_responde_422(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    h = superuser_token_headers
+    p = create_random_producto(db)
+    for campo in ("categoria_id", "nombre", "stock_minimo"):
+        r = client.patch(f"{API}/productos/{p.id}", headers=h, json={campo: None})
+        assert r.status_code == 422, (campo, r.json())
