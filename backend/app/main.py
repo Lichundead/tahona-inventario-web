@@ -19,7 +19,14 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 
 
 if settings.SENTRY_DSN and settings.FASTAPI_ENV != "development":
-    sentry_sdk.init(dsn=str(settings.SENTRY_DSN), enable_tracing=True)
+    sentry_sdk.init(
+        dsn=str(settings.SENTRY_DSN),
+        traces_sample_rate=1.0,
+        # Ni cuerpos de petición ni variables locales: el filtro de Sentry no tapa
+        # new_password ni current_password, que irían en claro si esas rutas fallan
+        max_request_body_size="never",
+        include_local_variables=False,
+    )
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
