@@ -214,3 +214,17 @@ def test_token_que_ya_no_sirve_responde_401(client: TestClient, db: Session) -> 
             headers={"Authorization": f"Bearer {token}"},
         )
         assert r.status_code == 401, r.json()
+
+
+def test_login_bloquea_tras_varios_fallos(client: TestClient, db: Session) -> None:
+    # Fuerza bruta: tras 5 contraseñas incorrectas, ni la correcta entra un rato
+    password = random_lower_string()
+    user = create_user(
+        session=db, user_create=UserCreate(email=random_email(), password=password)
+    )
+    url = f"{settings.API_V1_STR}/login/access-token"
+    for _ in range(5):
+        r = client.post(url, data={"username": user.email, "password": "mala"})
+        assert r.status_code == 400
+    r = client.post(url, data={"username": user.email, "password": password})
+    assert r.status_code == 429
