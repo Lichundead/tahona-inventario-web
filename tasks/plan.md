@@ -31,9 +31,9 @@ Detalle y criterios de aceptación en `tasks/todo.md`.
 ### Checkpoint: Catálogo
 
 ### Fase 2: Movimientos
-- [ ] Tarea 4: Registrar entradas e historial de entradas
-- [ ] Tarea 5: Registrar salidas e historial de salidas
-- [ ] Tarea 6: Ajustes de inventario (superusuario)
+- [x] Tarea 4: Registrar entradas e historial de entradas
+- [x] Tarea 5: Registrar salidas e historial de salidas
+- [x] Tarea 6: Ajustes de inventario (superusuario)
 
 ### Checkpoint: Movimientos
 

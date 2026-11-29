@@ -9,9 +9,11 @@ import {
   TransaccionesService,
 } from "@/client"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -26,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
@@ -43,9 +46,18 @@ const formSchema = z.object({
     .positive({ message: "La cantidad debe ser mayor que cero" }),
   fecha_vencimiento: z.string().optional(),
   nota: z.string().max(500, { message: "Máximo 500 caracteres" }).optional(),
+  es_ajuste: z.boolean(),
 })
 
 type FormData = z.infer<typeof formSchema>
+
+const defaultValues: FormData = {
+  producto_id: "",
+  cantidad: 1,
+  fecha_vencimiento: "",
+  nota: "",
+  es_ajuste: false,
+}
 
 interface TransaccionFormProps {
   tipo: TipoTransaccion
@@ -54,6 +66,7 @@ interface TransaccionFormProps {
 const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
+  const { user } = useAuth()
 
   const { data: productosResponse, isLoading: loadingProductos } = useQuery(
     productosQueryOptions,
@@ -72,17 +85,17 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     mode: "onBlur",
-    defaultValues: {
-      producto_id: "",
-      cantidad: 1,
-      fecha_vencimiento: "",
-      nota: "",
-    },
+    defaultValues,
   })
 
   const productoSeleccionado = productosResponse?.data.find(
     (producto) => producto.id === form.watch("producto_id"),
   )
+  // CU-10: an ajuste corrects a count, it isn't a new batch, so it has no expiry date
+  const pideFecha =
+    tipo === "entrada" &&
+    !!productoSeleccionado?.alerta_caducidad &&
+    !form.watch("es_ajuste")
 
   const mutation = useMutation({
     mutationFn: (data: FormData) =>
@@ -91,8 +104,10 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
           tipo,
           producto_id: data.producto_id,
           cantidad: data.cantidad,
-          fecha_vencimiento: data.fecha_vencimiento || undefined,
+          fecha_vencimiento:
+            (!data.es_ajuste && data.fecha_vencimiento) || undefined,
           nota: data.nota?.trim() || undefined,
+          es_ajuste: data.es_ajuste,
         },
       }),
     onSuccess: (_, data) => {
@@ -101,12 +116,7 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
           ? "Entrada registrada correctamente."
           : "Salida registrada correctamente.") + avisoAlerta(data),
       )
-      form.reset({
-        producto_id: "",
-        cantidad: 1,
-        fecha_vencimiento: "",
-        nota: "",
-      })
+      form.reset(defaultValues)
     },
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
@@ -137,11 +147,7 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
   }
 
   const onSubmit = (data: FormData) => {
-    if (
-      tipo === "entrada" &&
-      productoSeleccionado?.alerta_caducidad &&
-      !data.fecha_vencimiento
-    ) {
+    if (pideFecha && !data.fecha_vencimiento) {
       form.setError("fecha_vencimiento", {
         message: "Indica la fecha de vencimiento",
       })
@@ -243,7 +249,7 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
               )}
             />
 
-            {tipo === "entrada" && productoSeleccionado?.alerta_caducidad && (
+            {pideFecha && (
               <FormField
                 control={form.control}
                 name="fecha_vencimiento"
@@ -272,6 +278,28 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
                 </FormItem>
               )}
             />
+
+            {user?.is_superuser && (
+              <FormField
+                control={form.control}
+                name="es_ajuste"
+                render={({ field }) => (
+                  <FormItem className="flex flex-wrap items-center gap-x-3">
+                    <FormControl>
+                      <Checkbox
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                    <FormLabel className="font-normal">Es ajuste</FormLabel>
+                    <FormDescription className="w-full">
+                      Corrige el stock después de un conteo. Un ajuste de
+                      entrada no pide fecha de vencimiento.
+                    </FormDescription>
+                  </FormItem>
+                )}
+              />
+            )}
 
             <div className="flex justify-end">
               <LoadingButton type="submit" loading={mutation.isPending}>
@@ -314,7 +342,12 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
                         {new Date(movimiento.fecha).toLocaleString("es-CO")}
                       </td>
                       <td className="p-3">
-                        {producto?.nombre ?? "Producto no disponible"}
+                        <span className="flex items-center gap-2">
+                          {producto?.nombre ?? "Producto no disponible"}
+                          {movimiento.es_ajuste && (
+                            <Badge variant="outline">Ajuste</Badge>
+                          )}
+                        </span>
                       </td>
                       <td className="p-3">{movimiento.cantidad}</td>
                       <td className="p-3">{movimiento.nota || "—"}</td>
