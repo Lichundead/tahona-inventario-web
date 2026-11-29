@@ -1215,6 +1215,10 @@ export type transaccionesReadTransaccionesData = {
          */
         producto_id?: string | null;
         /**
+         * Tipo
+         */
+        tipo?: TipoTransaccion | null;
+        /**
          * Skip
          */
         skip?: number;

@@ -116,6 +116,39 @@ def test_ajuste_solo_superusuario_y_conserva_historial(
     )
     assert r.json()["count"] == 3
 
+def test_filtrar_transacciones_por_tipo(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    p = create_random_producto(db)
+    h = normal_user_token_headers
+
+    entrada = mover(client, h, p.id, "entrada", 10)
+    salida = mover(client, h, p.id, "salida", 3)
+
+    assert entrada.status_code == 200
+    assert salida.status_code == 200
+
+    r_entradas = client.get(
+        f"{API}/transacciones/",
+        headers=h,
+        params={"producto_id": str(p.id), "tipo": "entrada"},
+    )
+    r_salidas = client.get(
+        f"{API}/transacciones/",
+        headers=h,
+        params={"producto_id": str(p.id), "tipo": "salida"},
+    )
+
+    assert r_entradas.status_code == 200
+    assert r_salidas.status_code == 200
+
+    entradas_data = r_entradas.json()["data"]
+    salidas_data = r_salidas.json()["data"]
+
+    assert r_entradas.json()["count"] == 1
+    assert r_salidas.json()["count"] == 1
+    assert all(t["tipo"] == "entrada" for t in entradas_data)
+    assert all(t["tipo"] == "salida" for t in salidas_data)
 
 def test_fecha_vencimiento_segun_producto(
     client: TestClient, normal_user_token_headers: dict[str, str], db: Session
