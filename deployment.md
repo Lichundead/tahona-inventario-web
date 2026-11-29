@@ -33,11 +33,11 @@ La aplicación se despliega gratis con tres servicios:
    - `PROJECT_NAME`: `Tahona Inventario`
    - `FIRST_SUPERUSER`: el correo del primer superusuario
    - `FRONTEND_HOST`: la URL pública de la app, por ejemplo `https://tahona-inventario.fastapicloud.dev`
-   - Opcional: `SENTRY_DSN` para recibir los errores (recomendado: los logs solo duran 1 día), `DIAS_AVISO_CADUCIDAD`, y `SMTP_HOST`, `SMTP_USER`, `EMAILS_FROM_EMAIL` para el correo de recuperar contraseña.
+   - Opcional: `SENTRY_DSN` para recibir los errores (recomendado: los logs solo duran 1 día), `DIAS_AVISO_CADUCIDAD`, y las variables del correo (ver [Correo con Gmail](#correo-con-gmail-opcional)).
 4. Añade como **secretos**:
    - `SECRET_KEY`
    - `FIRST_SUPERUSER_PASSWORD`
-   - Opcional: `SMTP_PASSWORD`
+   - Opcional: `SMTP_PASSWORD` (la contraseña de aplicación de Gmail)
 
    Genera valores seguros con:
 
@@ -73,6 +73,38 @@ Si tienes `gh` instalado, guarda los dos secretos solo; si no, los imprime para 
 > **Guarda `BACKUP_PASSPHRASE` también fuera de GitHub** (en un gestor de contraseñas).
 > GitHub no deja leer un secreto después de guardarlo, y sin esa contraseña las copias
 > no se pueden abrir.
+
+## Correo con Gmail (opcional)
+
+La app envía dos correos: el enlace de **¿Olvidaste tu contraseña?** y la bienvenida al crear un usuario (con el usuario y el enlace, nunca la contraseña).
+
+Sin correo configurado la app funciona igual: la bienvenida no se envía y **¿Olvidaste tu contraseña?** responde que hay que pedir a la administración que cambie la contraseña.
+
+Se envía con una cuenta `@gmail.com` normal, gratis y con unos 500 correos al día. Si se pasa el límite, Gmail deja de enviar unas 24 horas; no cobra nada. Usa una cuenta dedicada a la app, no una personal.
+
+1. En la cuenta de Google, activa la **verificación en dos pasos**.
+2. En https://myaccount.google.com/apppasswords crea una **contraseña de aplicación** (16 letras). Comprueba arriba a la derecha que estás en la cuenta correcta: cada contraseña de aplicación solo funciona con la cuenta que la creó.
+3. En FastAPI Cloud, añade estas variables de entorno:
+
+   | Variable | Valor |
+   |---|---|
+   | `SMTP_HOST` | `smtp.gmail.com` |
+   | `SMTP_PORT` | `587` |
+   | `SMTP_USER` | La cuenta, por ejemplo `tahona.app@gmail.com` |
+   | `EMAILS_FROM_EMAIL` | **La misma** dirección que `SMTP_USER` |
+   | `EMAILS_FROM_NAME` | Opcional: el nombre que ven los usuarios (por defecto, `PROJECT_NAME`) |
+
+   Y como **secreto**, `SMTP_PASSWORD`: la contraseña de aplicación, sin espacios.
+
+`SMTP_TLS` ya vale `True` por defecto, que es lo que pide el puerto 587.
+
+Problemas habituales:
+
+- **Gmail cierra la conexión al iniciar sesión** (`Connection unexpectedly closed`): la contraseña de aplicación es de otra cuenta, se revocó, o la cuenta no tiene Gmail (por ejemplo, una cuenta de Google creada con un correo de otro dominio). Crea otra contraseña desde la cuenta `@gmail.com`. No insistas con la misma: tras varios intentos fallidos Google bloquea el acceso un rato.
+- **El remitente no es el que pusiste:** Gmail solo envía desde la cuenta con la que inicia sesión y cambia cualquier otro remitente por esa.
+- **Google revoca las contraseñas de aplicación** cuando cambias la contraseña de la cuenta. Después hay que crear otra y actualizar `SMTP_PASSWORD`.
+
+Para comprobarlo después de desplegar, entra como superusuario en `https://<tu-app>/docs` y usa `POST /api/v1/utils/test-email/` con tu correo.
 
 ## Desplegar
 

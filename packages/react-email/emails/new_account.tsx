@@ -8,14 +8,12 @@ import { Link } from "../ui/Link"
 type NewAccountProps = {
   project_name: string
   username: string
-  password: string
   link: string
 }
 
 export default function NewAccount({
   project_name = "{{ project_name }}",
   username = "{{ username }}",
-  password = "{{ password }}",
   link = "{{ link }}",
 }: NewAccountProps) {
   return (
@@ -27,13 +25,15 @@ export default function NewAccount({
       <Heading>¡Bienvenido a {project_name}!</Heading>
       <Text style={bodyTextStyle}>Hola:</Text>
       <Text style={bodyTextStyle}>
-        Tu cuenta se creó y ya puedes usarla. Estos son tus datos de acceso:
+        Tu cuenta se creó y ya puedes usarla. Tu usuario es:
       </Text>
       <Callout>
         <Detail label="Usuario" value={username} />
-        <Detail label="Contraseña" value={password} />
       </Callout>
-      <Text style={bodyTextStyle}>Para empezar, inicia sesión:</Text>
+      {/* La contraseña no va en el correo: la entrega la administración */}
+      <Text style={bodyTextStyle}>
+        La contraseña te la da la administración. Para empezar, inicia sesión:
+      </Text>
       <LinkButton href={link}>Ir a Tahona Inventario</LinkButton>
       <Text style={supportingTextStyle}>
         O copia y pega este enlace en tu navegador:

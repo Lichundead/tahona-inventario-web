@@ -437,3 +437,21 @@ def test_delete_user_without_privileges(
     )
     assert r.status_code == 403
     assert r.json()["detail"] == "No tienes permisos suficientes"
+
+
+def test_correo_de_bienvenida_no_lleva_la_contrasena(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    password = random_lower_string()
+    with (
+        patch("app.api.routes.users.send_email") as send_email,
+        patch("app.core.config.settings.SMTP_HOST", "smtp.example.com"),
+        patch("app.core.config.settings.EMAILS_FROM_EMAIL", "app@example.com"),
+    ):
+        r = client.post(
+            f"{settings.API_V1_STR}/users/",
+            headers=superuser_token_headers,
+            json={"email": random_email(), "password": password},
+        )
+    assert r.status_code == 200
+    assert password not in send_email.call_args.kwargs["html_content"]
