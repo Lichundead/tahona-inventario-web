@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -5,6 +6,7 @@ import sentry_sdk
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
+from sentry_sdk.integrations.logging import LoggingIntegration
 from sqlalchemy.exc import IntegrityError
 from starlette.middleware.cors import CORSMiddleware
 
@@ -18,10 +20,18 @@ def custom_generate_unique_id(route: APIRoute) -> str:
     return f"{route.tags[0]}-{route.name}"
 
 
-if settings.SENTRY_DSN and settings.FASTAPI_ENV != "development":
+if settings.SENTRY_DSN:
+    es_desarrollo = settings.FASTAPI_ENV == "development"
     sentry_sdk.init(
         dsn=str(settings.SENTRY_DSN),
-        traces_sample_rate=1.0,
+        environment="development" if es_desarrollo else "production",
+        # Todas las trazas en local; en producción una de cada 10 para no gastar cuota
+        traces_sample_rate=1.0 if es_desarrollo else 0.1,
+        enable_logs=True,
+        # Solo WARNING o más: el log de acceso de uvicorn (INFO) trae la ruta
+        # completa, con el token de /reset-password?token= y el correo de
+        # /password-recovery/{email}
+        integrations=[LoggingIntegration(sentry_logs_level=logging.WARNING)],
         # Ni cuerpos de petición ni variables locales: el filtro de Sentry no tapa
         # new_password ni current_password, que irían en claro si esas rutas fallan
         max_request_body_size="never",
