@@ -98,19 +98,19 @@ Comandos de verificación:
 
 ### Tarea 4: Registrar entradas e historial de entradas
 
-**Responsable:** B
+**Responsable:** B (hecha)
 
 **Descripción:** En `/entradas`, un formulario para registrar una entrada: producto, cantidad entera positiva, fecha de vencimiento y nota. La fecha es obligatoria si el producto tiene `alerta_caducidad`. Debajo, la tabla de entradas recientes. El backend necesita un filtro `tipo` en `GET /transacciones`, con su prueba. La tabla muestra el nombre del producto, no su id.
 
 **Criterios de aceptación:**
-- [ ] `GET /transacciones?tipo=entrada` devuelve solo entradas (prueba en `test_inventario.py`)
-- [ ] El formulario pide la fecha de vencimiento solo cuando el producto la exige, y muestra el 400 de la API si falta
-- [ ] Al registrar, la tabla y el stock de `/productos` se actualizan, invalidando las consultas de TanStack Query
+- [x] `GET /transacciones?tipo=entrada` devuelve solo entradas (prueba en `test_inventario.py`)
+- [x] El formulario pide la fecha de vencimiento solo cuando el producto la exige, y muestra el 400 de la API si falta
+- [x] Al registrar, la tabla y el stock de `/productos` se actualizan, invalidando las consultas de TanStack Query
 
 **Verificación:**
-- [ ] `uv run bash scripts/test.sh` pasa
-- [ ] Cliente regenerado; `bun run build` y `bun run lint` pasan
-- [ ] Nuevo `frontend/tests/movimientos.spec.ts`: registrar una entrada y ver el stock actualizado
+- [x] `uv run bash scripts/test.sh` pasa
+- [x] Cliente regenerado; `bun run build` y `bun run lint` pasan
+- [x] Nuevo `frontend/tests/movimientos.spec.ts`: registrar una entrada y ver el stock actualizado
 
 **Dependencias:** Tarea 1
 
@@ -125,18 +125,18 @@ Comandos de verificación:
 
 ### Tarea 5: Registrar salidas e historial de salidas
 
-**Responsable:** B
+**Responsable:** B (hecha)
 
 **Descripción:** `/salidas` reutiliza el formulario de la Tarea 4 con `tipo=salida` y sin fecha de vencimiento. Muestra el stock disponible del producto elegido. Si la cantidad supera el stock (RN-04), se ve el mensaje de la API ("Stock insuficiente: hay N …").
 
 **Criterios de aceptación:**
-- [ ] Registrar una salida válida descuenta el stock
-- [ ] Una salida mayor que el stock muestra el error de stock insuficiente y no registra nada
-- [ ] Una salida que deja el stock bajo el mínimo genera la alerta (la crea el backend; aquí se comprueba de punta a punta)
+- [x] Registrar una salida válida descuenta el stock
+- [x] Una salida mayor que el stock muestra el error de stock insuficiente y no registra nada
+- [x] Una salida que deja el stock bajo el mínimo genera la alerta (la crea el backend; aquí se comprueba de punta a punta)
 
 **Verificación:**
-- [ ] `bun run build` y `bun run lint` pasan
-- [ ] `movimientos.spec.ts`: una salida válida y una salida con stock insuficiente
+- [x] `bun run build` y `bun run lint` pasan
+- [x] `movimientos.spec.ts`: una salida válida y una salida con stock insuficiente
 
 **Dependencias:** Tarea 4
 
@@ -148,18 +148,18 @@ Comandos de verificación:
 
 ### Tarea 6: Ajustes de inventario (superusuario)
 
-**Responsable:** B
+**Responsable:** B (hecha)
 
 **Descripción:** En los formularios de entrada y salida, una casilla "Es ajuste" que solo ve el superusuario (CU-10, CA-10). Un ajuste de entrada no exige fecha de vencimiento. Los ajustes se distinguen en el historial.
 
 **Criterios de aceptación:**
-- [ ] Solo el superusuario ve la casilla
-- [ ] Un ajuste de entrada se registra sin fecha de vencimiento
-- [ ] El historial marca los ajustes con un `Badge`
+- [x] Solo el superusuario ve la casilla
+- [x] Un ajuste de entrada se registra sin fecha de vencimiento
+- [x] El historial marca los ajustes con un `Badge`
 
 **Verificación:**
-- [ ] `bun run build` y `bun run lint` pasan
-- [ ] `movimientos.spec.ts`: ajuste como superusuario; la casilla no aparece para un usuario normal
+- [x] `bun run build` y `bun run lint` pasan
+- [x] `movimientos.spec.ts`: ajuste como superusuario; la casilla no aparece para un usuario normal
 
 **Dependencias:** Tareas 4 y 5
 

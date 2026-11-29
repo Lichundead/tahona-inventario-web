@@ -21,15 +21,20 @@ async function call(
   return r.json()
 }
 
+async function superuserToken(request: APIRequestContext): Promise<string> {
+  const { access_token } = await call(request, "/login/access-token", {
+    username: firstSuperuser,
+    password: firstSuperuserPassword,
+  })
+  return access_token
+}
+
 // Creates a categoria and a producto through the API, as the first superuser
 export async function createProducto(
   request: APIRequestContext,
   { stock_minimo = 0, entrada = 0 } = {},
 ) {
-  const { access_token: token } = await call(request, "/login/access-token", {
-    username: firstSuperuser,
-    password: firstSuperuserPassword,
-  })
+  const token = await superuserToken(request)
   const categoria = await call(
     request,
     "/categorias/",
@@ -58,20 +63,24 @@ export async function createProducto(
   return { producto, categoria }
 }
 
-// Creates a producto with a batch that expires tomorrow, so the API opens a caducidad alerta
-export async function createProductoPorVencer(request: APIRequestContext) {
-  const { producto, categoria } = await createProducto(request)
-  const { access_token: token } = await call(request, "/login/access-token", {
-    username: firstSuperuser,
-    password: firstSuperuserPassword,
-  })
-  await call(
+// Same as createProducto, but its entradas ask for the batch expiry date
+export async function createProductoConCaducidad(request: APIRequestContext) {
+  const { producto: creado, categoria } = await createProducto(request)
+  const token = await superuserToken(request)
+  const producto = await call(
     request,
-    `/productos/${producto.id}`,
+    `/productos/${creado.id}`,
     { alerta_caducidad: true },
     token,
     "patch",
   )
+  return { producto, categoria, token }
+}
+
+// Creates a producto with a batch that expires tomorrow, so the API opens a caducidad alerta
+export async function createProductoPorVencer(request: APIRequestContext) {
+  const { producto, categoria, token } =
+    await createProductoConCaducidad(request)
   const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
   await call(
     request,
