@@ -205,6 +205,24 @@ def test_superusuario_crea_producto(
     assert r.status_code == 409
 
 
+def test_crear_producto_con_minimo_abre_alerta(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    h = superuser_token_headers
+    categoria = create_random_categoria(db)
+    data = {"nombre": random_lower_string(), "categoria_id": str(categoria.id)}
+    con_minimo = client.post(
+        f"{API}/productos/", headers=h, json=data | {"stock_minimo": 3}
+    ).json()
+    assert len(alertas(client, h, uuid.UUID(con_minimo["id"]), "activa")) == 1
+    sin_minimo = client.post(
+        f"{API}/productos/",
+        headers=h,
+        json=data | {"nombre": random_lower_string(), "stock_minimo": 0},
+    ).json()
+    assert alertas(client, h, uuid.UUID(sin_minimo["id"]), "activa") == []
+
+
 def test_no_se_elimina_categoria_con_productos(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:

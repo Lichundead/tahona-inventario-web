@@ -1,11 +1,19 @@
+import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import col, func, select
 
 from app import crud
 from app.api.deps import SessionDep, get_current_user
-from app.models import Alerta, AlertaPublic, AlertasPublic, EstadoAlerta
+from app.models import (
+    Alerta,
+    AlertaPublic,
+    AlertasPublic,
+    EstadoAlerta,
+    TipoAlerta,
+    get_datetime_utc,
+)
 
 router = APIRouter(
     prefix="/alertas",
@@ -41,3 +49,26 @@ def read_alertas(
     return AlertasPublic(
         data=[AlertaPublic.model_validate(a) for a in alertas], count=count
     )
+
+
+@router.post("/{id}/cerrar", response_model=AlertaPublic)
+def cerrar_alerta(session: SessionDep, id: uuid.UUID) -> Any:
+    """
+    Dismiss a caducidad alerta. Stock alerts close on their own once stock recovers.
+    """
+    alerta = session.get(Alerta, id)
+    if not alerta:
+        raise HTTPException(status_code=404, detail="Alerta no encontrada")
+    if alerta.tipo != TipoAlerta.caducidad:
+        # The backend would reopen it on the next movement while stock is still low
+        raise HTTPException(
+            status_code=400,
+            detail="Las alertas de stock mínimo se cierran solas al reponer el stock",
+        )
+    if alerta.estado == EstadoAlerta.activa:
+        alerta.estado = EstadoAlerta.cerrada
+        alerta.fecha_cierre = get_datetime_utc()
+        session.add(alerta)
+        session.commit()
+        session.refresh(alerta)
+    return alerta

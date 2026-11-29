@@ -8,6 +8,7 @@ import {
   type TipoTransaccion,
   TransaccionesService,
 } from "@/client"
+import { Badge } from "@/components/ui/badge"
 import {
   Form,
   FormControl,
@@ -28,7 +29,7 @@ import {
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
-const productosQueryOptions = {
+export const productosQueryOptions = {
   queryKey: ["productos"],
   queryFn: async () =>
     (await ProductosService.readProductos({ query: { limit: 1000 } })).data,
@@ -94,11 +95,11 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
           nota: data.nota?.trim() || undefined,
         },
       }),
-    onSuccess: () => {
+    onSuccess: (_, data) => {
       showSuccessToast(
-        tipo === "entrada"
-          ? "Entrada registrada correctamente"
-          : "Salida registrada correctamente",
+        (tipo === "entrada"
+          ? "Entrada registrada correctamente."
+          : "Salida registrada correctamente.") + avisoAlerta(data),
       )
       form.reset({
         producto_id: "",
@@ -114,6 +115,26 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
       queryClient.invalidateQueries({ queryKey: ["alertas"] })
     },
   })
+
+  // RN-10/RN-11: tell the user whether this movement opened or closed the stock alert.
+  // shortcut: uses the cached stock from before the movement, so a concurrent movement can make
+  // the text stale; read the alert from the API response if that ever matters
+  const avisoAlerta = (data: FormData) => {
+    const producto = productosResponse?.data.find(
+      (p) => p.id === data.producto_id,
+    )
+    if (!producto) return ""
+    const antes = producto.stock ?? 0
+    const minimo = producto.stock_minimo ?? 0
+    const despues =
+      tipo === "entrada" ? antes + data.cantidad : antes - data.cantidad
+    if (despues < minimo) {
+      return antes < minimo
+        ? " Sigue bajo el mínimo; su alerta sigue activa en el dashboard."
+        : " Quedó bajo el mínimo; se generó una alerta en el dashboard."
+    }
+    return antes < minimo ? " El stock se recuperó y se cerró su alerta." : ""
+  }
 
   const onSubmit = (data: FormData) => {
     if (
@@ -189,7 +210,14 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
             {productoSeleccionado && (
               <p className="text-sm text-muted-foreground">
                 Stock actual: {productoSeleccionado.stock ?? 0}{" "}
-                {productoSeleccionado.unidad ?? ""}
+                {productoSeleccionado.unidad ?? ""} · Mínimo:{" "}
+                {productoSeleccionado.stock_minimo ?? 0}
+                {(productoSeleccionado.stock ?? 0) <
+                  (productoSeleccionado.stock_minimo ?? 0) && (
+                  <Badge variant="destructive" className="ml-2">
+                    Stock bajo
+                  </Badge>
+                )}
               </p>
             )}
 

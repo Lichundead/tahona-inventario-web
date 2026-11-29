@@ -1311,6 +1311,36 @@ export type alertasReadAlertasResponses = {
 
 export type alertasReadAlertasResponse = alertasReadAlertasResponses[keyof alertasReadAlertasResponses];
 
+export type alertasCerrarAlertaData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/alertas/{id}/cerrar';
+};
+
+export type alertasCerrarAlertaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type alertasCerrarAlertaError = alertasCerrarAlertaErrors[keyof alertasCerrarAlertaErrors];
+
+export type alertasCerrarAlertaResponses = {
+    /**
+     * Successful Response
+     */
+    200: AlertaPublic;
+};
+
+export type alertasCerrarAlertaResponse = alertasCerrarAlertaResponses[keyof alertasCerrarAlertaResponses];
+
 export type privateCreateUserData = {
     body: PrivateUserCreate;
     path?: never;

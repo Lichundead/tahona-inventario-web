@@ -77,6 +77,8 @@ def create_producto(*, session: SessionDep, producto_in: ProductoCreate) -> Any:
     _check_categoria(session, producto_in.categoria_id)
     producto = Producto.model_validate(producto_in)
     session.add(producto)
+    # A new producto starts at 0, so any stock_minimo > 0 opens its alert now
+    crud.sincronizar_alerta_stock(session=session, producto=producto)
     session.commit()
     session.refresh(producto)
     return _publico(session, producto)
