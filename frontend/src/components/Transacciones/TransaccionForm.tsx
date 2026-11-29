@@ -47,7 +47,8 @@ const formSchema = z.object({
     .int({ message: "La cantidad debe ser un número entero" })
     .positive({ message: "La cantidad debe ser mayor que cero" }),
   fecha_vencimiento: z.string().optional(),
-  nota: z.string().max(500, { message: "Máximo 500 caracteres" }).optional(),
+  // Mismo límite que TransaccionBase.nota en el backend (max_length=255)
+  nota: z.string().max(255, { message: "Máximo 255 caracteres" }).optional(),
   es_ajuste: z.boolean(),
 })
 

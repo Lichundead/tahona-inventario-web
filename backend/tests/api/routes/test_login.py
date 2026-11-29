@@ -1,15 +1,21 @@
+from datetime import timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlmodel import Session
 
 from app.core.config import settings
-from app.core.security import get_password_hash, verify_password
+from app.core.security import (
+    create_access_token,
+    get_password_hash,
+    verify_password,
+)
 from app.crud import create_user
 from app.models import User, UserCreate
 from app.utils import generate_password_reset_token
-from tests.utils.user import user_authentication_headers
+from tests.utils.user import create_random_user, user_authentication_headers
 from tests.utils.utils import random_email, random_lower_string
 
 
@@ -189,3 +195,22 @@ def test_login_with_argon2_password_keeps_hash(client: TestClient, db: Session) 
 
     assert user.hashed_password == original_hash
     assert user.hashed_password.startswith("$argon2")
+
+
+# Un token que ya no sirve (inválido, usuario borrado o desactivado) responde 401,
+# el único código con el que el frontend cierra la sesión; 403 queda para permisos
+def test_token_que_ya_no_sirve_responde_401(client: TestClient, db: Session) -> None:
+    inactivo = create_random_user(db)
+    inactivo.is_active = False
+    db.add(inactivo)
+    db.commit()
+    for token in (
+        "no-es-un-jwt",
+        create_access_token(uuid4(), timedelta(minutes=5)),
+        create_access_token(inactivo.id, timedelta(minutes=5)),
+    ):
+        r = client.post(
+            f"{settings.API_V1_STR}/login/test-token",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert r.status_code == 401, r.json()

@@ -35,6 +35,8 @@ TokenDep = Annotated[str, Depends(reusable_oauth2)]
 # Lee el token JWT de la cabecera Authorization, comprueba su firma con SECRET_KEY
 # y carga el usuario cuyo id va en el campo sub. Rechaza tokens inválidos o
 # caducados y usuarios desactivados. Todas las rutas de inventario la usan.
+# Todos esos casos responden 401: el frontend cierra la sesión solo con 401, y
+# 403 queda para "tienes sesión pero no permiso".
 def get_current_user(session: SessionDep, token: TokenDep) -> User:
     try:
         payload = jwt.decode(
@@ -43,14 +45,14 @@ def get_current_user(session: SessionDep, token: TokenDep) -> User:
         token_data = TokenPayload(**payload)
     except InvalidTokenError, ValidationError:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="No se pudieron validar las credenciales",
         )
     user = session.get(User, token_data.sub)
     if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+        raise HTTPException(status_code=401, detail="Usuario no encontrado")
     if not user.is_active:
-        raise HTTPException(status_code=400, detail="Usuario inactivo")
+        raise HTTPException(status_code=401, detail="Usuario inactivo")
     return user
 
 

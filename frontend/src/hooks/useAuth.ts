@@ -10,8 +10,8 @@ import {
 import { handleError } from "@/utils"
 import useCustomToast from "./useCustomToast"
 
-// Solo mira si hay un token guardado. Si caducó, la primera petición falla con
-// 401 o 403 y main.tsx lleva al login
+// Solo mira si hay un token guardado. Si caducó o el usuario ya no está activo,
+// la primera petición falla con 401 y main.tsx lleva al login
 const isLoggedIn = () => {
   return localStorage.getItem("access_token") !== null
 }
