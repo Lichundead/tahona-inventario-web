@@ -85,6 +85,18 @@ def test_recovery_password_user_not_exits(
     }
 
 
+def test_recovery_password_sin_smtp_responde_503(
+    client: TestClient, normal_user_token_headers: dict[str, str]
+) -> None:
+    # Sin correo configurado, avisar en vez de fallar con un 500
+    with patch("app.core.config.settings.SMTP_HOST", None):
+        r = client.post(
+            f"{settings.API_V1_STR}/password-recovery/{settings.EMAIL_TEST_USER}",
+            headers=normal_user_token_headers,
+        )
+    assert r.status_code == 503
+
+
 def test_reset_password(client: TestClient, db: Session) -> None:
     email = random_email()
     password = random_lower_string()

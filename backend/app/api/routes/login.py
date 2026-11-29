@@ -78,6 +78,13 @@ def recover_password(email: str, session: SessionDep) -> Message:
     """
     Password Recovery
     """
+    # Sin SMTP, send_email fallaría con un 500. Se comprueba antes de buscar al
+    # usuario para que la respuesta no revele si el correo existe.
+    if not settings.emails_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="El envío de correos no está configurado. Pide a la administración que cambie tu contraseña",
+        )
     user = crud.get_user_by_email(session=session, email=email)
 
     # Always return the same response to prevent email enumeration attacks
