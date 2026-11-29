@@ -108,11 +108,18 @@ def update_producto(
     producto = session.get(Producto, id)
     if not producto:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
+    datos = producto_in.model_dump(exclude_unset=True)
+    # Todas las columnas de producto son NOT NULL: un null explícito es un error
+    # del cliente, no un 409 de la base de datos
+    if None in datos.values():
+        raise HTTPException(status_code=422, detail="Los campos no pueden ser nulos")
     _check_categoria(session, producto_in.categoria_id)
-    producto.sqlmodel_update(producto_in.model_dump(exclude_unset=True))
+    producto.sqlmodel_update(datos)
     session.add(producto)
-    # Cambiar el stock_minimo puede abrir o cerrar la alerta sin ningún movimiento
+    # Cambiar el stock_minimo o alerta_caducidad puede abrir o cerrar alertas sin
+    # ningún movimiento
     crud.sincronizar_alerta_stock(session=session, producto=producto)
+    crud.sincronizar_alertas_caducidad(session=session, producto_id=producto.id)
     session.commit()
     session.refresh(producto)
     return _publico(session, producto)
