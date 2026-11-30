@@ -18,7 +18,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Si los tests fallan no se migra ni se despliega
+  tests:
+    uses: ./.github/workflows/test-backend.yml
+  e2e:
+    uses: ./.github/workflows/playwright.yml
   deploy:
+    needs: [tests, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
