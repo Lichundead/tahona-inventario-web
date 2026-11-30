@@ -211,6 +211,8 @@ Comandos de verificación:
 
 **Descripción:** `crud.sincronizar_alertas_caducidad` crea una alerta `caducidad`, enlazada a la entrada (`transaccion_id`), cuando un lote vence en `DIAS_AVISO_CADUCIDAD` días o menos (5 por defecto, en `Settings`) y el producto tiene `alerta_caducidad` y stock > 0. Hay una sola alerta por lote, cualquiera que sea su estado, para que una alerta cerrada no reaparezca. Las alertas activas de caducidad del producto se cierran cuando su stock llega a 0. No se cierran al pasar la fecha. La función se llama desde `GET /alertas` y desde `crud.registrar_transaccion`. El dashboard de la Tarea 7 las muestra sin cambios.
 
+**Cambio posterior (29/11, commit `39c0504`):** al desactivar `alerta_caducidad` en un producto, sus alertas activas seguían en el dashboard hasta que el stock llegaba a 0. Ahora se cierran al desactivarlo, porque `update_producto` también llama a `sincronizar_alertas_caducidad`. Además, un ajuste no acepta `fecha_vencimiento` (400), así que nunca crea una alerta de lote. Lo prueban `test_desactivar_alerta_caducidad_cierra_sus_alertas` y `test_ajuste_no_lleva_fecha_de_vencimiento`.
+
 **Criterios de aceptación:**
 - [x] Un lote que vence dentro de 5 días, con stock > 0, genera una sola alerta, aunque `GET /alertas` se llame varias veces
 - [x] No se genera alerta para un lote que vence en más de 5 días, para un producto sin stock ni para uno con `alerta_caducidad = false`
