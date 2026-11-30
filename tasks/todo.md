@@ -322,19 +322,21 @@ Comandos de verificación:
 
 ### Tarea 12: Exportar el resumen a PDF
 
-**Responsable:** C
+**Responsable:** C (hecha)
+
+**Librería:** `jspdf` 4.2.1 y `jspdf-autotable` 5.0.9, sin avisos en OSV al 2026-11-27. La fuente Helvetica de jsPDF cubre WinAnsi: tildes, ñ, ¿ y € se ven bien; los emoji no.
 
 **Descripción:** Un botón "PDF" descarga el mismo resumen como PDF: título, periodo, fecha de generación y la tabla. La librería se carga con `import()`, igual que en la Tarea 11.
 
 **Criterios de aceptación:**
-- [ ] El PDF muestra el título, el periodo y la tabla completa, que continúa en páginas nuevas si no cabe
-- [ ] Las tildes y la ñ se ven bien
-- [ ] La librería no está en el bundle inicial
+- [x] El PDF muestra el título, el periodo y la tabla completa, que continúa en páginas nuevas si no cabe
+- [x] Las tildes y la ñ se ven bien
+- [x] La librería no está en el bundle inicial
 
 **Verificación:**
-- [ ] `bun run build` y `bun run lint` pasan
-- [ ] `informes.spec.ts`: la descarga ocurre
-- [ ] Manual: abrir el PDF de un mes con más de 40 productos
+- [x] `bun run build` y `bun run lint` pasan
+- [x] `informes.spec.ts`: la descarga ocurre
+- [x] Manual: abrir el PDF de un mes con más de 40 productos
 
 **Dependencias:** Tarea 10. Puede hacerse en paralelo con la 11.
 

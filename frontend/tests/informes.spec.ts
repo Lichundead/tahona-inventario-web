@@ -49,3 +49,13 @@ test.describe("Exportar el resumen", () => {
     )
   })
 })
+
+test("Descarga el resumen de un día en PDF", async ({ page, request }) => {
+  await createProducto(request, { entrada: 4 })
+  await page.goto("/informes")
+  await page.getByLabel("Fecha").fill("2026-11-18")
+
+  const download = page.waitForEvent("download")
+  await page.getByRole("button", { name: "PDF" }).click()
+  expect((await download).suggestedFilename()).toBe("resumen-2026-11-18.pdf")
+})
