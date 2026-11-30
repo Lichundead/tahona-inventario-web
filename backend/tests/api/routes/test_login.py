@@ -14,6 +14,7 @@ from app.core.security import (
     verify_password,
 )
 from app.crud import create_user
+from app.main import FRONTEND_DIR
 from app.models import User, UserCreate
 from app.utils import generate_password_reset_token
 from tests.utils.user import create_random_user, user_authentication_headers
@@ -286,3 +287,19 @@ def test_cabeceras_de_seguridad(client: TestClient) -> None:
     assert "default-src 'self'" in r.headers["Content-Security-Policy"]
     # Swagger carga desde un CDN: /docs queda sin CSP para que funcione
     assert "Content-Security-Policy" not in client.get("/docs").headers
+
+
+def test_assets_con_hash_se_cachean(client: TestClient) -> None:
+    # En CI no hay build del frontend: se crea un asset falso y se borra al final
+    assets = FRONTEND_DIR / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    falso = assets / "prueba-Abc123.js"
+    falso.write_text("//")
+    try:
+        r = client.get("/assets/prueba-Abc123.js")
+        assert r.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    finally:
+        falso.unlink()
+    # Un hash que ya no existe cae en index.html (o 404) y no se cachea
+    r = client.get("/assets/viejo-Zzz999.js")
+    assert "immutable" not in r.headers.get("Cache-Control", "")

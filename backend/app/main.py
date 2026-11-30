@@ -63,6 +63,17 @@ async def security_headers(request: Request, call_next: Any) -> Response:
     # /docs y /redoc cargan Swagger desde un CDN con scripts inline
     if not request.url.path.startswith(("/docs", "/redoc")):
         response.headers["Content-Security-Policy"] = CSP
+    # Vite pone un hash en el nombre de /assets/*: el navegador no tiene que
+    # revalidarlos. /assets/images/ viene de public/ sin hash. Un hash viejo cae
+    # en 404 o en el fallback a index.html (200, text/html), y esos no se cachean
+    path = request.url.path
+    if (
+        response.status_code in (200, 304)
+        and path.startswith("/assets/")
+        and not path.startswith("/assets/images/")
+        and not response.headers.get("content-type", "").startswith("text/html")
+    ):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
 
 
