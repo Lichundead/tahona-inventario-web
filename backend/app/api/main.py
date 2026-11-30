@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     alertas,
     categorias,
+    informes,
     login,
     private,
     productos,
@@ -20,6 +21,7 @@ api_router.include_router(categorias.router)
 api_router.include_router(productos.router)
 api_router.include_router(transacciones.router)
 api_router.include_router(alertas.router)
+api_router.include_router(informes.router)
 
 
 if settings.FASTAPI_ENV == "development":

@@ -1,0 +1,134 @@
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi.testclient import TestClient
+from sqlmodel import Session
+
+from app.core.config import settings
+from app.models import Producto, TipoTransaccion, Transaccion
+from tests.utils.inventario import create_random_producto
+from tests.utils.user import create_random_user
+
+API = settings.API_V1_STR
+ENTRADA, SALIDA = TipoTransaccion.entrada, TipoTransaccion.salida
+# A past day at midnight UTC, so "after the period" is still before now
+DIA = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
+    days=10
+)
+
+
+def mover(
+    db: Session,
+    producto: Producto,
+    tipo: TipoTransaccion,
+    cantidad: int,
+    fecha: datetime,
+    es_ajuste: bool = False,
+) -> None:
+    # Straight to the DB: the API always stamps fecha with now
+    db.add(
+        Transaccion(
+            tipo=tipo,
+            cantidad=cantidad,
+            es_ajuste=es_ajuste,
+            fecha=fecha,
+            producto_id=producto.id,
+            usuario_id=create_random_user(db).id,
+        )
+    )
+    db.commit()
+
+
+def resumen(
+    client: TestClient,
+    headers: dict[str, str],
+    producto_id: uuid.UUID,
+    desde: datetime,
+    hasta: datetime,
+) -> dict[str, Any]:
+    r = client.get(
+        f"{API}/informes/resumen",
+        headers=headers,
+        params={"desde": desde.isoformat(), "hasta": hasta.isoformat()},
+    )
+    assert r.status_code == 200, r.text
+    (fila,) = [f for f in r.json()["data"] if f["producto_id"] == str(producto_id)]
+    return fila
+
+
+def test_resumen_cuadra_con_el_stock(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    h = normal_user_token_headers
+    p = create_random_producto(db)
+    mover(db, p, ENTRADA, 10, DIA - timedelta(days=1))
+    mover(db, p, ENTRADA, 5, DIA + timedelta(hours=1))
+    mover(db, p, SALIDA, 3, DIA + timedelta(hours=2))
+    mover(db, p, SALIDA, 1, DIA + timedelta(hours=3), es_ajuste=True)
+    mover(db, p, ENTRADA, 7, DIA + timedelta(days=1, hours=1))
+
+    fila = resumen(client, h, p.id, DIA, DIA + timedelta(days=1))
+    assert fila["nombre"] == p.nombre
+    assert fila["unidad"] == "bulto"
+    assert (fila["stock_inicial"], fila["entradas"], fila["salidas"]) == (10, 5, 4)
+    assert fila["stock_final"] == 11
+
+    hasta_hoy = resumen(client, h, p.id, DIA, datetime.now(UTC) + timedelta(minutes=1))
+    r = client.get(f"{API}/productos/{p.id}", headers=h)
+    assert hasta_hoy["stock_final"] == r.json()["stock"] == 18
+
+
+def test_desde_cuenta_y_hasta_no(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    p = create_random_producto(db)
+    hasta = DIA + timedelta(days=1)
+    mover(db, p, ENTRADA, 2, DIA)
+    mover(db, p, ENTRADA, 3, hasta)
+
+    fila = resumen(client, normal_user_token_headers, p.id, DIA, hasta)
+    assert (fila["stock_inicial"], fila["entradas"], fila["stock_final"]) == (0, 2, 2)
+
+
+def test_limites_en_hora_local(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    # 20:00 at UTC-5 is 01:00 UTC the next day, and still belongs to the local day
+    p = create_random_producto(db)
+    desde = datetime.fromisoformat(f"{DIA.date()}T00:00:00-05:00")
+    mover(db, p, SALIDA, 1, desde + timedelta(hours=20))
+    mover(db, p, ENTRADA, 4, desde - timedelta(days=1))
+
+    fila = resumen(
+        client, normal_user_token_headers, p.id, desde, desde + timedelta(days=1)
+    )
+    assert (fila["stock_inicial"], fila["salidas"], fila["stock_final"]) == (4, 1, 3)
+
+
+def test_productos_sin_movimientos_en_el_periodo(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    h = normal_user_token_headers
+    sin_nada = create_random_producto(db)
+    antiguo = create_random_producto(db)
+    mover(db, antiguo, ENTRADA, 6, DIA - timedelta(days=3))
+    hasta = DIA + timedelta(days=1)
+
+    fila = resumen(client, h, sin_nada.id, DIA, hasta)
+    assert (fila["stock_inicial"], fila["entradas"], fila["salidas"]) == (0, 0, 0)
+    fila = resumen(client, h, antiguo.id, DIA, hasta)
+    assert (fila["stock_inicial"], fila["entradas"], fila["salidas"]) == (6, 0, 0)
+    assert fila["stock_final"] == 6
+
+
+def test_periodo_invalido(
+    client: TestClient, normal_user_token_headers: dict[str, str]
+) -> None:
+    url = f"{API}/informes/resumen"
+    h = normal_user_token_headers
+    al_reves = {"desde": "2026-11-02T00:00:00Z", "hasta": "2026-11-01T00:00:00Z"}
+    assert client.get(url, headers=h, params=al_reves).status_code == 400
+    sin_zona = {"desde": "2026-11-01T00:00:00", "hasta": "2026-11-02T00:00:00"}
+    assert client.get(url, headers=h, params=sin_zona).status_code == 422
+    assert client.get(url, params=al_reves).status_code == 401

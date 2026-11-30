@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { alertasCerrarAlertaData, alertasCerrarAlertaErrors, alertasCerrarAlertaResponses, alertasReadAlertasData, alertasReadAlertasErrors, alertasReadAlertasResponses, categoriasCreateCategoriaData, categoriasCreateCategoriaErrors, categoriasCreateCategoriaResponses, categoriasDeleteCategoriaData, categoriasDeleteCategoriaErrors, categoriasDeleteCategoriaResponses, categoriasReadCategoriasData, categoriasReadCategoriasErrors, categoriasReadCategoriasResponses, categoriasUpdateCategoriaData, categoriasUpdateCategoriaErrors, categoriasUpdateCategoriaResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productosCreateProductoData, productosCreateProductoErrors, productosCreateProductoResponses, productosDeleteProductoData, productosDeleteProductoErrors, productosDeleteProductoResponses, productosReadProductoData, productosReadProductoErrors, productosReadProductoResponses, productosReadProductosData, productosReadProductosErrors, productosReadProductosResponses, productosUpdateProductoData, productosUpdateProductoErrors, productosUpdateProductoResponses, transaccionesCreateTransaccionData, transaccionesCreateTransaccionErrors, transaccionesCreateTransaccionResponses, transaccionesReadTransaccionesData, transaccionesReadTransaccionesErrors, transaccionesReadTransaccionesResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { alertasCerrarAlertaData, alertasCerrarAlertaErrors, alertasCerrarAlertaResponses, alertasReadAlertasData, alertasReadAlertasErrors, alertasReadAlertasResponses, categoriasCreateCategoriaData, categoriasCreateCategoriaErrors, categoriasCreateCategoriaResponses, categoriasDeleteCategoriaData, categoriasDeleteCategoriaErrors, categoriasDeleteCategoriaResponses, categoriasReadCategoriasData, categoriasReadCategoriasErrors, categoriasReadCategoriasResponses, categoriasUpdateCategoriaData, categoriasUpdateCategoriaErrors, categoriasUpdateCategoriaResponses, informesReadResumenData, informesReadResumenErrors, informesReadResumenResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productosCreateProductoData, productosCreateProductoErrors, productosCreateProductoResponses, productosDeleteProductoData, productosDeleteProductoErrors, productosDeleteProductoResponses, productosReadProductoData, productosReadProductoErrors, productosReadProductoResponses, productosReadProductosData, productosReadProductosErrors, productosReadProductosResponses, productosUpdateProductoData, productosUpdateProductoErrors, productosUpdateProductoResponses, transaccionesCreateTransaccionData, transaccionesCreateTransaccionErrors, transaccionesCreateTransaccionResponses, transaccionesReadTransaccionesData, transaccionesReadTransaccionesErrors, transaccionesReadTransaccionesResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -462,6 +462,23 @@ export class AlertasService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/alertas/{id}/cerrar',
+            ...options
+        });
+    }
+}
+
+export class InformesService {
+    /**
+     * Read Resumen
+     *
+     * Stock at `desde`, entradas and salidas in [desde, hasta), and stock at `hasta`,
+     * for every producto.
+     */
+    public static readResumen<ThrowOnError extends boolean = true>(options: Options<informesReadResumenData, ThrowOnError>) {
+        return (options.client ?? client).get<informesReadResumenResponses, informesReadResumenErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/informes/resumen',
             ...options
         });
     }
