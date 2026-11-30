@@ -20,8 +20,9 @@ def custom_generate_unique_id(route: APIRoute) -> str:
     return f"{route.tags[0]}-{route.name}"
 
 
+es_desarrollo = settings.FASTAPI_ENV == "development"
+
 if settings.SENTRY_DSN:
-    es_desarrollo = settings.FASTAPI_ENV == "development"
     sentry_sdk.init(
         dsn=str(settings.SENTRY_DSN),
         environment="development" if es_desarrollo else "production",
@@ -38,11 +39,41 @@ if settings.SENTRY_DSN:
         include_local_variables=False,
     )
 
+OPENAPI_URL = f"{settings.API_V1_STR}/openapi.json"
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    # Sin esquema no hay /docs ni /redoc. En producción solo los usan los bots;
+    # scripts/generate-client.sh corre con FASTAPI_ENV=development
+    openapi_url=OPENAPI_URL if es_desarrollo else None,
     generate_unique_id_function=custom_generate_unique_id,
 )
+
+SOLO_DESARROLLO = ("/docs", "/redoc", OPENAPI_URL)
+
+
+def es_ruta_de_escaner(path: str, *, desarrollo: bool) -> bool:
+    """Rutas que solo piden los escáneres de vulnerabilidades (WordPress, .env,
+    .git...). El frontend responde a cualquier ruta con index.html y un 200, y
+    con un 200 el escáner sigue probando. Las rutas del frontend no llevan punto:
+    los archivos están en /assets/, y la API sí puede llevarlo (un correo en
+    /password-recovery/{email})."""
+    if path.startswith(SOLO_DESARROLLO):
+        return not desarrollo
+    if path.startswith(("/assets/", "/api/")):
+        return False
+    return "." in path or path.startswith("/wp-")
+
+
+@app.middleware("http")
+async def bloquear_escaneres(request: Request, call_next: Any) -> Response:
+    # Se define antes que security_headers para que esta, que va por fuera,
+    # también ponga sus cabeceras en el 404
+    if es_ruta_de_escaner(request.url.path, desarrollo=es_desarrollo):
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    response: Response = await call_next(request)
+    return response
+
 
 # El frontend solo carga recursos propios. Los estilos inline son de Radix y
 # sonner, que los ponen desde JS.
