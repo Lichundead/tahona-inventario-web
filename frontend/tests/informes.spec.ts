@@ -25,3 +25,27 @@ for (const timezoneId of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
     })
   })
 }
+
+test.describe("Exportar el resumen", () => {
+  test("Descarga el resumen de un día en Excel", async ({ page, request }) => {
+    await createProducto(request, { entrada: 4 })
+    await page.goto("/informes")
+    await page.getByLabel("Fecha").fill("2026-11-18")
+
+    const download = page.waitForEvent("download")
+    await page.getByRole("button", { name: "Excel" }).click()
+    expect((await download).suggestedFilename()).toBe("resumen-2026-11-18.xlsx")
+  })
+
+  test("Descarga el resumen del mes en Excel", async ({ page, request }) => {
+    await createProducto(request, { entrada: 4 })
+    await page.goto("/informes")
+    await page.getByRole("tab", { name: "Mes" }).click()
+
+    const download = page.waitForEvent("download")
+    await page.getByRole("button", { name: "Excel" }).click()
+    expect((await download).suggestedFilename()).toMatch(
+      /^resumen-\d{4}-\d{2}\.xlsx$/,
+    )
+  })
+})

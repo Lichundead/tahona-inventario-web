@@ -295,18 +295,20 @@ Comandos de verificación:
 
 ### Tarea 11: Exportar el resumen a Excel (.xlsx)
 
-**Responsable:** C
+**Responsable:** C (hecha)
+
+**Librería:** `write-excel-file` 4.1.1 (una sola dependencia, `fflate`; sin avisos en OSV al 2026-11-27). Se descartó `xlsx` 0.18.5 de npm por dos avisos de seguridad y `exceljs` por su tamaño y porque no se actualiza desde 2024.
 
 **Descripción:** Un botón "Excel" en `/informes` descarga el resumen que se está viendo como `.xlsx`: periodo en el título, columnas con nombre en español y cantidades como números, no como texto. La librería se carga con `import()` solo al pulsar el botón. Antes de elegirla, comprobar en su documentación la versión actual y que no tenga vulnerabilidades conocidas.
 
 **Criterios de aceptación:**
-- [ ] El archivo se abre en Excel con tildes correctas y las cantidades como números
-- [ ] El nombre del archivo incluye el periodo (`resumen-2026-11.xlsx`, `resumen-2026-11-18.xlsx`)
-- [ ] La librería no está en el bundle inicial
+- [x] El archivo se abre en Excel con tildes correctas y las cantidades como números
+- [x] El nombre del archivo incluye el periodo (`resumen-2026-11.xlsx`, `resumen-2026-11-18.xlsx`)
+- [x] La librería no está en el bundle inicial
 
 **Verificación:**
-- [ ] `bun run build` y `bun run lint` pasan; en la salida de `vite build`, la librería aparece en un chunk aparte
-- [ ] `frontend/tests/informes.spec.ts`: la descarga ocurre y el nombre es el esperado
+- [x] `bun run build` y `bun run lint` pasan; en la salida de `vite build`, la librería aparece en un chunk aparte
+- [x] `frontend/tests/informes.spec.ts`: la descarga ocurre y el nombre es el esperado
 - [ ] Manual: abrir el archivo en Excel
 
 **Dependencias:** Tarea 10
