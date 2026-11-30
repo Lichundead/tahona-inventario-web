@@ -1,10 +1,12 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
+import { FileSpreadsheet } from "lucide-react"
 import { Suspense, useState } from "react"
 
 import { InformesService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
 import { columns } from "@/components/Informes/columns"
+import { exportarExcel } from "@/components/Informes/exportar"
 import {
   etiqueta,
   hoy,
@@ -14,6 +16,7 @@ import {
 } from "@/components/Informes/periodo"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { LoadingButton } from "@/components/ui/loading-button"
 import {
   Select,
   SelectContent,
@@ -23,6 +26,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import useCustomToast from "@/hooks/useCustomToast"
 
 export const Route = createFileRoute("/_layout/informes")({
   component: Informes,
@@ -42,6 +46,11 @@ function Resumen({ periodo }: { periodo: string }) {
     queryFn: async () =>
       (await InformesService.readResumen({ query: { desde, hasta } })).data,
   })
+  const { showErrorToast } = useCustomToast()
+  const excel = useMutation({
+    mutationFn: () => exportarExcel(periodo, resumen.data),
+    onError: () => showErrorToast("No se pudo generar el archivo de Excel"),
+  })
 
   if (resumen.data.length === 0) {
     return (
@@ -51,7 +60,24 @@ function Resumen({ periodo }: { periodo: string }) {
     )
   }
 
-  return <DataTable columns={columns} data={resumen.data} />
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold first-letter:uppercase">
+          {etiqueta(periodo)}
+        </h2>
+        <LoadingButton
+          variant="outline"
+          loading={excel.isPending}
+          onClick={() => excel.mutate()}
+        >
+          {!excel.isPending && <FileSpreadsheet />}
+          Excel
+        </LoadingButton>
+      </div>
+      <DataTable columns={columns} data={resumen.data} />
+    </div>
+  )
 }
 
 function Informes() {
@@ -102,9 +128,6 @@ function Informes() {
       </Tabs>
       {periodo ? (
         <section aria-label={`Resumen de ${etiqueta(periodo)}`}>
-          <h2 className="mb-3 text-lg font-semibold first-letter:uppercase">
-            {etiqueta(periodo)}
-          </h2>
           <Suspense
             fallback={
               <div className="flex flex-col gap-3" aria-busy="true">
