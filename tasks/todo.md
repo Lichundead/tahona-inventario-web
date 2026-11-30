@@ -267,19 +267,19 @@ Comandos de verificación:
 
 ### Tarea 10: Resumen diario y mensual
 
-**Responsable:** C
+**Responsable:** C (hecha)
 
 **Descripción:** `GET /informes/resumen?desde=…&hasta=…` recibe dos `datetime` con zona horaria (`hasta` excluido) y devuelve, por producto: nombre, unidad, stock inicial (suma de movimientos antes de `desde`), entradas, salidas y stock final. Los ajustes cuentan dentro de entradas y salidas. Todo se calcula en una consulta SQL, reutilizando `_cantidad_con_signo`. En `/informes` se elige "Día" o "Mes" y una fecha. El frontend calcula los límites en la hora local y muestra la tabla.
 
 **Criterios de aceptación:**
-- [ ] Para un día con movimientos conocidos, el stock inicial + entradas − salidas = stock final, y coincide con el stock de `/productos` cuando el periodo llega hasta hoy (prueba en backend)
-- [ ] Un movimiento justo en `desde` cuenta en el periodo, y uno justo en `hasta` no (prueba en backend)
-- [ ] Un movimiento a las 8 p. m. hora local aparece en ese día, no en el siguiente
-- [ ] Los productos sin movimientos en el periodo aparecen con su stock, y entradas y salidas en 0
+- [x] Para un día con movimientos conocidos, el stock inicial + entradas − salidas = stock final, y coincide con el stock de `/productos` cuando el periodo llega hasta hoy (prueba en backend)
+- [x] Un movimiento justo en `desde` cuenta en el periodo, y uno justo en `hasta` no (prueba en backend)
+- [x] Un movimiento a las 8 p. m. hora local aparece en ese día, no en el siguiente
+- [x] Los productos sin movimientos en el periodo aparecen con su stock, y entradas y salidas en 0
 
 **Verificación:**
-- [ ] Nuevo `backend/tests/api/routes/test_informes.py`; `uv run bash scripts/test.sh` pasa
-- [ ] Cliente regenerado; `bun run build` y `bun run lint` pasan
+- [x] Nuevo `backend/tests/api/routes/test_informes.py`; `uv run bash scripts/test.sh` pasa
+- [x] Cliente regenerado; `bun run build` y `bun run lint` pasan
 - [ ] Manual: el resumen del mes coincide con los movimientos registrados en las fases anteriores
 
 **Dependencias:** Ninguna. Usa las transacciones que ya existen.

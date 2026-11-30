@@ -1,0 +1,81 @@
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import AwareDatetime
+from sqlmodel import case, col, func, select
+
+from app import crud
+from app.api.deps import SessionDep, get_current_user
+from app.models import (
+    Producto,
+    ResumenProducto,
+    ResumenPublic,
+    TipoTransaccion,
+    Transaccion,
+)
+
+router = APIRouter(
+    prefix="/informes",
+    tags=["informes"],
+    dependencies=[Depends(get_current_user)],
+)
+
+
+@router.get("/resumen", response_model=ResumenPublic)
+def read_resumen(
+    session: SessionDep, desde: AwareDatetime, hasta: AwareDatetime
+) -> Any:
+    """
+    Stock at `desde`, entradas and salidas in [desde, hasta), and stock at `hasta`,
+    for every producto.
+    """
+    if hasta <= desde:
+        raise HTTPException(
+            status_code=400, detail="La fecha final debe ser posterior a la inicial"
+        )
+    fecha = col(Transaccion.fecha)
+    cantidad = col(Transaccion.cantidad)
+    tipo = col(Transaccion.tipo)
+    en_periodo = fecha >= desde
+
+    def suma(condicion: Any, valor: Any) -> Any:
+        return func.coalesce(func.sum(case((condicion, valor), else_=0)), 0)
+
+    movimientos = (
+        select(
+            col(Transaccion.producto_id).label("producto_id"),
+            suma(fecha < desde, crud._cantidad_con_signo()).label("inicial"),
+            suma(en_periodo & (tipo == TipoTransaccion.entrada), cantidad).label(
+                "entradas"
+            ),
+            suma(en_periodo & (tipo == TipoTransaccion.salida), cantidad).label(
+                "salidas"
+            ),
+        )
+        .where(fecha < hasta)
+        .group_by(col(Transaccion.producto_id))
+        .subquery()
+    )
+    statement = (
+        select(
+            Producto,
+            func.coalesce(movimientos.c.inicial, 0),
+            func.coalesce(movimientos.c.entradas, 0),
+            func.coalesce(movimientos.c.salidas, 0),
+        )
+        .outerjoin(movimientos, col(Producto.id) == movimientos.c.producto_id)
+        .order_by(col(Producto.nombre))
+    )
+    data = [
+        ResumenProducto(
+            producto_id=producto.id,
+            nombre=producto.nombre,
+            unidad=producto.unidad,
+            stock_inicial=inicial,
+            entradas=entradas,
+            salidas=salidas,
+            stock_final=inicial + entradas - salidas,
+        )
+        for producto, inicial, entradas, salidas in session.exec(statement).all()
+    ]
+    return ResumenPublic(desde=desde, hasta=hasta, data=data)

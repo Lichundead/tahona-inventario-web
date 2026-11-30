@@ -263,3 +263,20 @@ class TokenPayload(SQLModel):
 class NewPassword(SQLModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
+
+
+# Informes. Ajustes count inside entradas and salidas
+class ResumenProducto(SQLModel):
+    producto_id: uuid.UUID
+    nombre: str
+    unidad: str
+    stock_inicial: int
+    entradas: int
+    salidas: int
+    stock_final: int
+
+
+class ResumenPublic(SQLModel):
+    desde: datetime
+    hasta: datetime
+    data: list[ResumenProducto]

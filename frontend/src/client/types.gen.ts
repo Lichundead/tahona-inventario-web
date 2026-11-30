@@ -294,6 +294,58 @@ export type ProductosPublic = {
 };
 
 /**
+ * ResumenProducto
+ */
+export type ResumenProducto = {
+    /**
+     * Producto Id
+     */
+    producto_id: string;
+    /**
+     * Nombre
+     */
+    nombre: string;
+    /**
+     * Unidad
+     */
+    unidad: string;
+    /**
+     * Stock Inicial
+     */
+    stock_inicial: number;
+    /**
+     * Entradas
+     */
+    entradas: number;
+    /**
+     * Salidas
+     */
+    salidas: number;
+    /**
+     * Stock Final
+     */
+    stock_final: number;
+};
+
+/**
+ * ResumenPublic
+ */
+export type ResumenPublic = {
+    /**
+     * Desde
+     */
+    desde: string;
+    /**
+     * Hasta
+     */
+    hasta: string;
+    /**
+     * Data
+     */
+    data: Array<ResumenProducto>;
+};
+
+/**
  * TipoAlerta
  */
 export type TipoAlerta = 'stock_minimo' | 'caducidad';
@@ -1340,6 +1392,40 @@ export type alertasCerrarAlertaResponses = {
 };
 
 export type alertasCerrarAlertaResponse = alertasCerrarAlertaResponses[keyof alertasCerrarAlertaResponses];
+
+export type informesReadResumenData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Desde
+         */
+        desde: string;
+        /**
+         * Hasta
+         */
+        hasta: string;
+    };
+    url: '/api/v1/informes/resumen';
+};
+
+export type informesReadResumenErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type informesReadResumenError = informesReadResumenErrors[keyof informesReadResumenErrors];
+
+export type informesReadResumenResponses = {
+    /**
+     * Successful Response
+     */
+    200: ResumenPublic;
+};
+
+export type informesReadResumenResponse = informesReadResumenResponses[keyof informesReadResumenResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;
