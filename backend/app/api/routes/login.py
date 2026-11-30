@@ -118,7 +118,7 @@ def recover_password(email: str, session: SessionDep) -> Message:
     # Only send email if user actually exists. Al pasar el límite tampoco se
     # avisa: un 429 solo para correos existentes revelaría cuáles lo son
     if user and _cabe_envio(user.email.lower()):
-        password_reset_token = generate_password_reset_token(email=email)
+        password_reset_token = generate_password_reset_token(user=user)
         email_data = generate_reset_password_email(
             email_to=user.email, email=email, token=password_reset_token
         )
@@ -137,18 +137,13 @@ def reset_password(session: SessionDep, body: NewPassword) -> Message:
     """
     Reset password
     """
-    email = verify_password_reset_token(token=body.token)
-    if not email:
-        raise HTTPException(
-            status_code=400, detail="El enlace no es válido o ya venció"
-        )
-    user = crud.get_user_by_email(session=session, email=email)
+    # Un usuario que no existe da el mismo error que un enlace inválido o ya usado
+    user = verify_password_reset_token(session=session, token=body.token)
     if not user:
-        # Don't reveal that the user doesn't exist - use same error as invalid token
         raise HTTPException(
             status_code=400, detail="El enlace no es válido o ya venció"
         )
-    elif not user.is_active:
+    if not user.is_active:
         raise HTTPException(status_code=400, detail="Usuario inactivo")
     user_in_update = UserUpdate(password=body.new_password)
     crud.update_user(
@@ -175,7 +170,7 @@ def recover_password_html_content(email: str, session: SessionDep) -> Any:
             status_code=404,
             detail="No existe un usuario con este correo",
         )
-    password_reset_token = generate_password_reset_token(email=email)
+    password_reset_token = generate_password_reset_token(user=user)
     email_data = generate_reset_password_email(
         email_to=user.email, email=email, token=password_reset_token
     )

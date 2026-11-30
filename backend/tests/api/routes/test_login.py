@@ -13,7 +13,8 @@ from app.core.security import (
     get_password_hash,
     verify_password,
 )
-from app.crud import create_user
+from app.crud import create_user, get_user_by_email
+from app.main import FRONTEND_DIR
 from app.models import User, UserCreate
 from app.utils import generate_password_reset_token
 from tests.utils.user import create_random_user, user_authentication_headers
@@ -111,7 +112,7 @@ def test_reset_password(client: TestClient, db: Session) -> None:
         is_superuser=False,
     )
     user = create_user(session=db, user_create=user_create)
-    token = generate_password_reset_token(email=email)
+    token = generate_password_reset_token(user=user)
     headers = user_authentication_headers(client=client, email=email, password=password)
     data = {"new_password": new_password, "token": token}
 
@@ -127,6 +128,26 @@ def test_reset_password(client: TestClient, db: Session) -> None:
     db.refresh(user)
     verified, _ = verify_password(new_password, user.hashed_password)
     assert verified
+
+    # El enlace deja de valer en cuanto cambia la contraseña: no se reutiliza
+    r = client.post(
+        f"{settings.API_V1_STR}/reset-password/",
+        json={"new_password": random_lower_string(), "token": token},
+    )
+    assert r.status_code == 400
+
+
+def test_login_ignora_mayusculas_del_correo(client: TestClient, db: Session) -> None:
+    email = f"Ana.{random_lower_string()}@example.com"
+    password = random_lower_string()
+    create_user(session=db, user_create=UserCreate(email=email, password=password))
+    r = client.post(
+        f"{settings.API_V1_STR}/login/access-token",
+        data={"username": email.lower(), "password": password},
+    )
+    assert r.status_code == 200
+    # Con la misma búsqueda, users.create_user rechaza el correo repetido
+    assert get_user_by_email(session=db, email=email.upper())
 
 
 def test_reset_password_invalid_token(
@@ -286,3 +307,19 @@ def test_cabeceras_de_seguridad(client: TestClient) -> None:
     assert "default-src 'self'" in r.headers["Content-Security-Policy"]
     # Swagger carga desde un CDN: /docs queda sin CSP para que funcione
     assert "Content-Security-Policy" not in client.get("/docs").headers
+
+
+def test_assets_con_hash_se_cachean(client: TestClient) -> None:
+    # En CI no hay build del frontend: se crea un asset falso y se borra al final
+    assets = FRONTEND_DIR / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    falso = assets / "prueba-Abc123.js"
+    falso.write_text("//")
+    try:
+        r = client.get("/assets/prueba-Abc123.js")
+        assert r.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    finally:
+        falso.unlink()
+    # Un hash que ya no existe cae en index.html (o 404) y no se cachea
+    r = client.get("/assets/viejo-Zzz999.js")
+    assert "immutable" not in r.headers.get("Cache-Control", "")

@@ -1,10 +1,9 @@
 name: Playwright Tests
 
+# En main no se dispara solo: deploy.yml lo llama y despliega solo si pasa
 on:
-  push:
-    branches:
-    - main
   pull_request:
+  workflow_call:
   workflow_dispatch:
     inputs:
       debug_enabled:

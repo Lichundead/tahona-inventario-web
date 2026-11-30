@@ -8,9 +8,12 @@ import emails
 import jwt
 from jinja2 import Template
 from jwt.exceptions import InvalidTokenError
+from sqlmodel import Session
 
+from app import crud
 from app.core import security
 from app.core.config import settings
+from app.models import User
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -101,24 +104,33 @@ def generate_new_account_email(email_to: str, username: str) -> EmailData:
     return EmailData(html_content=html_content, subject=subject)
 
 
-def generate_password_reset_token(email: str) -> str:
+# La clave incluye el hash de la contraseña: al cambiarla, el enlace deja de
+# valer. Así no se puede usar dos veces ni sirve si quedó en los logs
+def _clave_reset(user: User) -> str:
+    return settings.SECRET_KEY + user.hashed_password
+
+
+def generate_password_reset_token(user: User) -> str:
     delta = timedelta(hours=settings.EMAIL_RESET_TOKEN_EXPIRE_HOURS)
     now = datetime.now(UTC)
     expires = now + delta
     exp = expires.timestamp()
     encoded_jwt = jwt.encode(
-        {"exp": exp, "nbf": now, "sub": email},
-        settings.SECRET_KEY,
+        {"exp": exp, "nbf": now, "sub": user.email},
+        _clave_reset(user),
         algorithm=security.ALGORITHM,
     )
     return encoded_jwt
 
 
-def verify_password_reset_token(token: str) -> str | None:
+def verify_password_reset_token(*, session: Session, token: str) -> User | None:
     try:
-        decoded_token = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[security.ALGORITHM]
-        )
-        return str(decoded_token["sub"])
-    except InvalidTokenError:
+        # Primero se lee el correo sin verificar, para saber con qué clave verificar
+        email = jwt.decode(token, options={"verify_signature": False})["sub"]
+        user = crud.get_user_by_email(session=session, email=str(email))
+        if not user:
+            return None
+        jwt.decode(token, _clave_reset(user), algorithms=[security.ALGORITHM])
+        return user
+    except InvalidTokenError, KeyError:
         return None

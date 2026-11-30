@@ -110,9 +110,10 @@ Para comprobarlo después de desplegar, entra como superusuario en `https://<tu-
 
 Cada vez que se fusiona un PR en `main`, `deploy.yml`:
 
-1. Compila el frontend en `backend/app/frontend` (`.fastapicloudignore` lo incluye en la subida aunque esté en `.gitignore`).
-2. Ejecuta `backend/scripts/prestart.sh` contra Neon: aplica las migraciones y crea el superusuario si no existe.
-3. Despliega con `fastapi deploy`.
+1. Ejecuta los tests del backend (`test-backend.yml`) y los de Playwright (`playwright.yml`) a la vez. Si alguno falla, se detiene: no migra ni despliega. Con los de Playwright, el despliegue tarda unos 5 minutos.
+2. Compila el frontend en `backend/app/frontend` (`.fastapicloudignore` lo incluye en la subida aunque esté en `.gitignore`).
+3. Ejecuta `backend/scripts/prestart.sh` contra Neon: aplica las migraciones y crea el superusuario si no existe.
+4. Despliega con `fastapi deploy`.
 
 También se puede lanzar a mano desde **Actions → Deploy → Run workflow**.
 
