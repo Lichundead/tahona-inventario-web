@@ -14,7 +14,7 @@ from app.core.security import (
     verify_password,
 )
 from app.crud import create_user, get_user_by_email
-from app.main import FRONTEND_DIR
+from app.main import FRONTEND_DIR, es_ruta_de_escaner
 from app.models import User, UserCreate
 from app.utils import generate_password_reset_token
 from tests.utils.user import create_random_user, user_authentication_headers
@@ -323,3 +323,26 @@ def test_assets_con_hash_se_cachean(client: TestClient) -> None:
     # Un hash que ya no existe cae en index.html (o 404) y no se cachea
     r = client.get("/assets/viejo-Zzz999.js")
     assert "immutable" not in r.headers.get("Cache-Control", "")
+
+
+def test_rutas_de_escaner_responden_404(client: TestClient) -> None:
+    # Con Accept: text/html, como un navegador: antes recibían index.html y un 200
+    html = {"Accept": "text/html"}
+    for ruta in ("/wp-login.php", "/wp-admin/", "/.env", "/.git/config", "/xmlrpc.php"):
+        r = client.get(ruta, headers=html)
+        assert r.status_code == 404, ruta
+        assert r.headers["X-Content-Type-Options"] == "nosniff"
+    # La API sí puede llevar un punto: el correo de la recuperación de contraseña
+    assert not es_ruta_de_escaner(
+        f"{settings.API_V1_STR}/password-recovery/ana.perez@example.com",
+        desarrollo=False,
+    )
+    assert client.get(f"{settings.API_V1_STR}/utils/health-check/").status_code == 200
+
+
+def test_docs_y_esquema_solo_en_desarrollo() -> None:
+    for ruta in ("/docs", "/redoc", f"{settings.API_V1_STR}/openapi.json"):
+        assert es_ruta_de_escaner(ruta, desarrollo=False), ruta
+        assert not es_ruta_de_escaner(ruta, desarrollo=True), ruta
+    for ruta in ("/", "/login", "/productos", "/assets/index-abc123.js"):
+        assert not es_ruta_de_escaner(ruta, desarrollo=False), ruta
