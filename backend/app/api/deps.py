@@ -6,7 +6,7 @@ from collections.abc import Generator
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pydantic import ValidationError
@@ -30,6 +30,11 @@ def get_db() -> Generator[Session]:
 
 SessionDep = Annotated[Session, Depends(get_db)]
 TokenDep = Annotated[str, Depends(reusable_oauth2)]
+
+# Paginación de los listados. Postgres rechaza un OFFSET o LIMIT negativo con un
+# 500; así responde 422. El frontend pide hasta 1000 para los selectores
+Skip = Annotated[int, Query(ge=0)]
+Limit = Annotated[int, Query(ge=1, le=1000)]
 
 
 # Lee el token JWT de la cabecera Authorization, comprueba su firma con SECRET_KEY

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import col, func, select
 
 from app import crud
-from app.api.deps import SessionDep, get_current_user
+from app.api.deps import Limit, SessionDep, Skip, get_current_user
 from app.models import (
     Alerta,
     AlertaPublic,
@@ -29,8 +29,8 @@ router = APIRouter(
 def read_alertas(
     session: SessionDep,
     estado: EstadoAlerta | None = EstadoAlerta.activa,
-    skip: int = 0,
-    limit: int = 100,
+    skip: Skip = 0,
+    limit: Limit = 100,
 ) -> Any:
     """
     Lista las alertas, por defecto solo las activas. Con estado vacío devuelve

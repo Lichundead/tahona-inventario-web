@@ -7,7 +7,9 @@ from sqlmodel import col, func, select
 from app import crud
 from app.api.deps import (
     CurrentUser,
+    Limit,
     SessionDep,
+    Skip,
     get_current_active_superuser,
 )
 from app.core.config import settings
@@ -32,7 +34,7 @@ router = APIRouter(prefix="/users", tags=["users"])
     dependencies=[Depends(get_current_active_superuser)],
     response_model=UsersPublic,
 )
-def read_users(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
+def read_users(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> Any:
     """
     Retrieve users.
     """
