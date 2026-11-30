@@ -340,6 +340,12 @@ def test_rutas_de_escaner_responden_404(client: TestClient) -> None:
     assert client.get(f"{settings.API_V1_STR}/utils/health-check/").status_code == 200
 
 
+def test_robots_txt_cierra_el_rastreo(client: TestClient) -> None:
+    r = client.get("/robots.txt")
+    assert r.status_code == 200
+    assert "Disallow: /" in r.text
+
+
 def test_docs_y_esquema_solo_en_desarrollo() -> None:
     for ruta in ("/docs", "/redoc", f"{settings.API_V1_STR}/openapi.json"):
         assert es_ruta_de_escaner(ruta, desarrollo=False), ruta
