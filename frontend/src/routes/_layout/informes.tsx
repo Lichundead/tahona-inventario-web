@@ -1,12 +1,12 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { FileSpreadsheet } from "lucide-react"
+import { FileSpreadsheet, FileText } from "lucide-react"
 import { Suspense, useState } from "react"
 
 import { InformesService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
 import { columns } from "@/components/Informes/columns"
-import { exportarExcel } from "@/components/Informes/exportar"
+import { exportarExcel, exportarPdf } from "@/components/Informes/exportar"
 import {
   etiqueta,
   hoy,
@@ -51,6 +51,10 @@ function Resumen({ periodo }: { periodo: string }) {
     mutationFn: () => exportarExcel(periodo, resumen.data),
     onError: () => showErrorToast("No se pudo generar el archivo de Excel"),
   })
+  const pdf = useMutation({
+    mutationFn: () => exportarPdf(periodo, resumen.data),
+    onError: () => showErrorToast("No se pudo generar el PDF"),
+  })
 
   if (resumen.data.length === 0) {
     return (
@@ -66,14 +70,24 @@ function Resumen({ periodo }: { periodo: string }) {
         <h2 className="text-lg font-semibold first-letter:uppercase">
           {etiqueta(periodo)}
         </h2>
-        <LoadingButton
-          variant="outline"
-          loading={excel.isPending}
-          onClick={() => excel.mutate()}
-        >
-          {!excel.isPending && <FileSpreadsheet />}
-          Excel
-        </LoadingButton>
+        <div className="flex gap-2">
+          <LoadingButton
+            variant="outline"
+            loading={excel.isPending}
+            onClick={() => excel.mutate()}
+          >
+            {!excel.isPending && <FileSpreadsheet />}
+            Excel
+          </LoadingButton>
+          <LoadingButton
+            variant="outline"
+            loading={pdf.isPending}
+            onClick={() => pdf.mutate()}
+          >
+            {!pdf.isPending && <FileText />}
+            PDF
+          </LoadingButton>
+        </div>
       </div>
       <DataTable columns={columns} data={resumen.data} />
     </div>

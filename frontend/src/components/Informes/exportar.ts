@@ -39,3 +39,33 @@ export async function exportarExcel(periodo: string, data: ResumenProducto[]) {
     },
   ).toFile(`resumen-${periodo}.xlsx`)
 }
+
+export async function exportarPdf(periodo: string, data: ResumenProducto[]) {
+  const [{ jsPDF }, { autoTable }] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+  ])
+  // shortcut: the built-in Helvetica only covers WinAnsi (á, ñ, ¿, € are fine; emoji
+  // are not), embed a TTF with doc.addFont if product names ever need more
+  const doc = new jsPDF()
+  const generado = new Date().toLocaleString("es", {
+    dateStyle: "long",
+    timeStyle: "short",
+  })
+  doc.setFontSize(16)
+  doc.text("Resumen de inventario", 14, 18)
+  doc.setFontSize(10)
+  doc.text(`Periodo: ${etiqueta(periodo)}`, 14, 25)
+  doc.text(`Generado el ${generado}`, 14, 30)
+  const derecha = { halign: "right" } as const
+  autoTable(doc, {
+    startY: 36,
+    head: [encabezados],
+    body: data.map(fila),
+    theme: "grid",
+    // Tahona --primary and --primary-foreground
+    headStyles: { fillColor: "#491a15", textColor: "#faf8f4" },
+    columnStyles: { 2: derecha, 3: derecha, 4: derecha, 5: derecha },
+  })
+  doc.save(`resumen-${periodo}.pdf`)
+}
