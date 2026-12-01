@@ -337,3 +337,26 @@ def test_editar_producto_con_campo_nulo_responde_422(
     for campo in ("categoria_id", "nombre", "stock_minimo"):
         r = client.patch(f"{API}/productos/{p.id}", headers=h, json={campo: None})
         assert r.status_code == 422, (campo, r.json())
+
+
+def test_renombrar_categoria_a_nulo_responde_422(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    c = create_random_categoria(db)
+    r = client.patch(
+        f"{API}/categorias/{c.id}",
+        headers=superuser_token_headers,
+        json={"nombre": None},
+    )
+    assert r.status_code == 422, r.json()
+
+
+def test_paginacion_fuera_de_rango_responde_422(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    # Antes Postgres rechazaba el OFFSET o LIMIT negativo y la API daba un 500
+    rutas = ("users", "categorias", "productos", "transacciones", "alertas")
+    for ruta in rutas:
+        for query in ("skip=-1", "limit=0", "limit=1001"):
+            r = client.get(f"{API}/{ruta}/?{query}", headers=superuser_token_headers)
+            assert r.status_code == 422, (ruta, query)

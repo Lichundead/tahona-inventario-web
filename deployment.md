@@ -149,7 +149,3 @@ DATABASE_URL='postgresql://...' uv run alembic downgrade -1
    ```
 
    `gpg` pide la `BACKUP_PASSPHRASE`. Para practicar, restaura primero en la base de datos local (`postgresql://postgres:<contraseña>@host.docker.internal:5432/app`).
-
-## Servidor propio
-
-Para desplegar en un servidor propio con Docker Compose, consulta la [guía de Docker Compose](./deployment-docker-compose.md). En ese caso no publiques Adminer y configura tú las copias de seguridad.

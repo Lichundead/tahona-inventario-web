@@ -6,7 +6,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import col, func, select
 
-from app.api.deps import SessionDep, get_current_active_superuser, get_current_user
+from app.api.deps import (
+    Limit,
+    SessionDep,
+    Skip,
+    get_current_active_superuser,
+    get_current_user,
+)
 from app.models import (
     Categoria,
     CategoriaCreate,
@@ -26,7 +32,7 @@ router = APIRouter(
 
 
 @router.get("/", response_model=CategoriasPublic)
-def read_categorias(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
+def read_categorias(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> Any:
     """
     Lista las categorías, ordenadas por nombre.
     """
@@ -70,7 +76,11 @@ def update_categoria(
     categoria = session.get(Categoria, id)
     if not categoria:
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
-    categoria.sqlmodel_update(categoria_in.model_dump(exclude_unset=True))
+    datos = categoria_in.model_dump(exclude_unset=True)
+    # Igual que en productos: nombre es NOT NULL, un null es error del cliente
+    if None in datos.values():
+        raise HTTPException(status_code=422, detail="Los campos no pueden ser nulos")
+    categoria.sqlmodel_update(datos)
     session.add(categoria)
     session.commit()
     session.refresh(categoria)

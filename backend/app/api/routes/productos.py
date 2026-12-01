@@ -7,7 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, col, func, select
 
 from app import crud
-from app.api.deps import SessionDep, get_current_active_superuser, get_current_user
+from app.api.deps import (
+    Limit,
+    SessionDep,
+    Skip,
+    get_current_active_superuser,
+    get_current_user,
+)
 from app.models import (
     Categoria,
     Message,
@@ -41,7 +47,7 @@ def _check_categoria(session: Session, categoria_id: uuid.UUID | None) -> None:
 
 
 @router.get("/", response_model=ProductosPublic)
-def read_productos(session: SessionDep, skip: int = 0, limit: int = 100) -> Any:
+def read_productos(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> Any:
     """
     Lista los productos con su stock actual.
     """

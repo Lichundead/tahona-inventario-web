@@ -4,7 +4,7 @@ from typing import Any
 
 import sentry_sdk
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from fastapi.routing import APIRoute
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sqlalchemy.exc import IntegrityError
@@ -60,7 +60,7 @@ def es_ruta_de_escaner(path: str, *, desarrollo: bool) -> bool:
     /password-recovery/{email})."""
     if path.startswith(SOLO_DESARROLLO):
         return not desarrollo
-    if path.startswith(("/assets/", "/api/")):
+    if path.startswith(("/assets/", "/api/")) or path == "/robots.txt":
         return False
     return "." in path or path.startswith("/wp-")
 
@@ -73,6 +73,13 @@ async def bloquear_escaneres(request: Request, call_next: Any) -> Response:
         return JSONResponse(status_code=404, content={"detail": "Not Found"})
     response: Response = await call_next(request)
     return response
+
+
+# Sin robots.txt los buscadores entienden que pueden rastrear todo; una app de
+# inventario no tiene nada que indexar
+@app.get("/robots.txt", include_in_schema=False, tags=["frontend"])
+def robots() -> PlainTextResponse:
+    return PlainTextResponse("User-agent: *\nDisallow: /\n")
 
 
 # El frontend solo carga recursos propios. Los estilos inline son de Radix y
