@@ -143,8 +143,8 @@ test.describe("Change password", () => {
     await page.getByRole("button", { name: "Actualizar contraseña" }).click()
 
     await expect(page.getByText("Contraseña actualizada")).toBeVisible()
-
-    await logOutUser(page)
+    // Cambiar la contraseña cierra la sesión: el token anterior ya no vale
+    await expect(page).toHaveURL("/login")
     await logInUser(page, email, newPassword)
   })
 })

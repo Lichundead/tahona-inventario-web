@@ -241,10 +241,14 @@ def test_token_que_ya_no_sirve_responde_401(client: TestClient, db: Session) -> 
     inactivo.is_active = False
     db.add(inactivo)
     db.commit()
+    minutos = timedelta(minutes=5)
     for token in (
         "no-es-un-jwt",
-        create_access_token(uuid4(), timedelta(minutes=5)),
-        create_access_token(inactivo.id, timedelta(minutes=5)),
+        create_access_token("no-es-un-uuid", "x", minutos),
+        create_access_token(uuid4(), "x", minutos),
+        create_access_token(inactivo.id, inactivo.hashed_password, minutos),
+        # Firmado sin el hash de la contraseña, como antes de este cambio
+        create_access_token(inactivo.id, "", minutos),
     ):
         r = client.post(
             f"{settings.API_V1_STR}/login/test-token",
@@ -369,3 +373,27 @@ def test_correo_fallido_se_registra_como_error(caplog) -> None:
     ):
         send_email(email_to="ana@example.com", subject="x", html_content="x")
     assert [r.levelno for r in caplog.records] == [logging.ERROR]
+
+
+def test_cambiar_contrasena_invalida_los_tokens_anteriores(
+    client: TestClient, db: Session
+) -> None:
+    # Un token robado no debe sobrevivir al cambio de contraseña
+    password = random_lower_string()
+    user = create_user(
+        session=db, user_create=UserCreate(email=random_email(), password=password)
+    )
+    viejo = user_authentication_headers(
+        client=client, email=user.email, password=password
+    )
+    nueva = random_lower_string()
+    r = client.patch(
+        f"{settings.API_V1_STR}/users/me/password",
+        headers=viejo,
+        json={"current_password": password, "new_password": nueva},
+    )
+    assert r.status_code == 200
+    me = f"{settings.API_V1_STR}/users/me"
+    assert client.get(me, headers=viejo).status_code == 401
+    nuevo = user_authentication_headers(client=client, email=user.email, password=nueva)
+    assert client.get(me, headers=nuevo).status_code == 200

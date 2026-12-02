@@ -110,12 +110,6 @@ def generate_new_account_email(email_to: str, username: str) -> EmailData:
     return EmailData(html_content=html_content, subject=subject)
 
 
-# La clave incluye el hash de la contraseña: al cambiarla, el enlace deja de
-# valer. Así no se puede usar dos veces ni sirve si quedó en los logs
-def _clave_reset(user: User) -> str:
-    return settings.SECRET_KEY + user.hashed_password
-
-
 def generate_password_reset_token(user: User) -> str:
     delta = timedelta(hours=settings.EMAIL_RESET_TOKEN_EXPIRE_HOURS)
     now = datetime.now(UTC)
@@ -123,7 +117,11 @@ def generate_password_reset_token(user: User) -> str:
     exp = expires.timestamp()
     encoded_jwt = jwt.encode(
         {"exp": exp, "nbf": now, "sub": user.email},
-        _clave_reset(user),
+        # Misma clave que la sesión (security.clave_de): al cambiar la contraseña
+        # el enlace deja de valer, así no se usa dos veces ni sirve si quedó en
+        # los logs. No se confunde con un token de sesión: aquí sub es el correo
+        # y allí el id
+        security.clave_de(user.hashed_password),
         algorithm=security.ALGORITHM,
     )
     return encoded_jwt
@@ -136,7 +134,11 @@ def verify_password_reset_token(*, session: Session, token: str) -> User | None:
         user = crud.get_user_by_email(session=session, email=str(email))
         if not user:
             return None
-        jwt.decode(token, _clave_reset(user), algorithms=[security.ALGORITHM])
+        jwt.decode(
+            token,
+            security.clave_de(user.hashed_password),
+            algorithms=[security.ALGORITHM],
+        )
         return user
     except InvalidTokenError, KeyError:
         return None
