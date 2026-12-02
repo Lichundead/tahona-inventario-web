@@ -57,7 +57,13 @@ def send_email(
     if settings.SMTP_PASSWORD:
         smtp_options["password"] = settings.SMTP_PASSWORD
     response = message.send(to=email_to, smtp=smtp_options)
-    logger.info(f"send email result: {response}")
+    # La librería no lanza excepción si el SMTP falla (fail_silently): sin este
+    # error, Sentry (WARNING o más) no se entera, por ejemplo, de que Gmail
+    # revocó la contraseña de aplicación
+    if not response.success:
+        logger.error("No se pudo enviar el correo: %s %s", response, response.error)
+    else:
+        logger.info(f"send email result: {response}")
 
 
 def generate_test_email(email_to: str) -> EmailData:
