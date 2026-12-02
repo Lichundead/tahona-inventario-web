@@ -1,7 +1,10 @@
+import logging
+import smtplib
 from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
+from emails.backend.response import SMTPResponse
 from fastapi.testclient import TestClient
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlmodel import Session
@@ -16,7 +19,7 @@ from app.core.security import (
 from app.crud import create_user, get_user_by_email
 from app.main import FRONTEND_DIR, es_ruta_de_escaner
 from app.models import User, UserCreate
-from app.utils import generate_password_reset_token
+from app.utils import generate_password_reset_token, send_email
 from tests.utils.user import create_random_user, user_authentication_headers
 from tests.utils.utils import random_email, random_lower_string
 
@@ -352,3 +355,17 @@ def test_docs_y_esquema_solo_en_desarrollo() -> None:
         assert not es_ruta_de_escaner(ruta, desarrollo=True), ruta
     for ruta in ("/", "/login", "/productos", "/assets/index-abc123.js"):
         assert not es_ruta_de_escaner(ruta, desarrollo=False), ruta
+
+
+def test_correo_fallido_se_registra_como_error(caplog) -> None:
+    # La librería no lanza excepción al fallar el SMTP: tiene que quedar un ERROR
+    # para que llegue a Sentry
+    fallo = SMTPResponse(exception=smtplib.SMTPAuthenticationError(535, b"mala"))
+    with (
+        patch("emails.message.Message.send", return_value=fallo),
+        patch("app.core.config.settings.SMTP_HOST", "smtp.example.com"),
+        patch("app.core.config.settings.EMAILS_FROM_EMAIL", "app@example.com"),
+        caplog.at_level(logging.INFO, logger="app.utils"),
+    ):
+        send_email(email_to="ana@example.com", subject="x", html_content="x")
+    assert [r.levelno for r in caplog.records] == [logging.ERROR]

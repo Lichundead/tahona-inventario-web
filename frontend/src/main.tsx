@@ -8,6 +8,7 @@ import { createRouter, RouterProvider } from "@tanstack/react-router"
 import { AxiosError } from "axios"
 import { StrictMode } from "react"
 import ReactDOM from "react-dom/client"
+import { z } from "zod"
 import { client } from "./client/client.gen"
 import { ThemeProvider } from "./components/theme-provider"
 import { Toaster } from "./components/ui/sonner"
@@ -21,6 +22,10 @@ client.setConfig({
   baseURL: import.meta.env.VITE_API_URL ?? "",
   auth: () => localStorage.getItem("access_token") || "",
 })
+
+// Zod no prueba new Function: la CSP lo bloquea y el navegador lo registra
+// como error en cada carga, aunque Zod lo capture. Valida igual sin eso
+z.config({ jitless: true })
 
 // Si la API rechaza el token con 401 (caducó, no es válido, o el usuario se borró
 // o desactivó), se borra y se vuelve al login. Un 403 es falta de permisos: la
