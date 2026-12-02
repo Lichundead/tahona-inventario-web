@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/form"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
+import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
@@ -38,6 +39,7 @@ type FormData = z.infer<typeof formSchema>
 
 const ChangePassword = () => {
   const { showSuccessToast, showErrorToast } = useCustomToast()
+  const { logout } = useAuth()
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     mode: "onSubmit",
@@ -52,9 +54,11 @@ const ChangePassword = () => {
   const mutation = useMutation({
     mutationFn: (data: UpdatePassword) =>
       UsersService.updatePasswordMe({ body: data }),
+    // El backend invalida los tokens anteriores al cambiar la contraseña,
+    // también el de esta sesión
     onSuccess: () => {
-      showSuccessToast("Contraseña actualizada")
-      form.reset()
+      showSuccessToast("Contraseña actualizada. Inicia sesión con la nueva")
+      logout()
     },
     onError: handleError.bind(showErrorToast),
   })

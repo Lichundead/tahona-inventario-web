@@ -2,6 +2,7 @@
 # el usuario que hace la petición. Una ruta las pide como parámetro (SessionDep,
 # CurrentUser) o en dependencies=[...], y FastAPI las resuelve antes de llamarla.
 
+import uuid
 from collections.abc import Generator
 from typing import Annotated
 
@@ -9,13 +10,12 @@ import jwt
 from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
-from pydantic import ValidationError
 from sqlmodel import Session
 
 from app.core import security
 from app.core.config import settings
 from app.core.db import engine
-from app.models import TokenPayload, User
+from app.models import User
 
 reusable_oauth2 = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/login/access-token"
@@ -43,19 +43,30 @@ Limit = Annotated[int, Query(ge=1, le=1000)]
 # Todos esos casos responden 401: el frontend cierra la sesión solo con 401, y
 # 403 queda para "tienes sesión pero no permiso".
 def get_current_user(session: SessionDep, token: TokenDep) -> User:
+    no_valido = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="No se pudieron validar las credenciales",
+    )
+    # La clave de la firma lleva el hash de la contraseña del usuario
+    # (security.clave_de), así que primero se lee el id sin verificar y luego
+    # se verifica la firma con la clave de ese usuario. Al cambiar la
+    # contraseña, los tokens anteriores dejan de valer
     try:
-        payload = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[security.ALGORITHM]
-        )
-        token_data = TokenPayload(**payload)
-    except InvalidTokenError, ValidationError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="No se pudieron validar las credenciales",
-        )
-    user = session.get(User, token_data.sub)
+        sin_verificar = jwt.decode(token, options={"verify_signature": False})
+        user_id = uuid.UUID(str(sin_verificar["sub"]))
+    except InvalidTokenError, KeyError, ValueError:
+        raise no_valido
+    user = session.get(User, user_id)
     if not user:
-        raise HTTPException(status_code=401, detail="Usuario no encontrado")
+        raise no_valido
+    try:
+        jwt.decode(
+            token,
+            security.clave_de(user.hashed_password),
+            algorithms=[security.ALGORITHM],
+        )
+    except InvalidTokenError:
+        raise no_valido
     if not user.is_active:
         raise HTTPException(status_code=401, detail="Usuario inactivo")
     return user
