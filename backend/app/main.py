@@ -14,6 +14,8 @@ from app.api.main import api_router
 from app.core.config import settings
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
+# El logger de uvicorn ya sale en los logs de FastAPI Cloud a nivel INFO
+diagnostico = logging.getLogger("uvicorn.error")
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -69,7 +71,13 @@ def es_ruta_de_escaner(path: str, *, desarrollo: bool) -> bool:
 async def bloquear_escaneres(request: Request, call_next: Any) -> Response:
     # Se define antes que security_headers para que esta, que va por fuera,
     # también ponga sus cabeceras en el 404
-    if es_ruta_de_escaner(request.url.path, desarrollo=es_desarrollo):
+    path = request.url.path
+    bloquear = es_ruta_de_escaner(path, desarrollo=es_desarrollo)
+    # shortcut: diagnóstico temporal para saber si los bots entran por el dominio
+    # propio o por *.fastapicloud.dev; se quita cuando esté decidido
+    if bloquear or path == "/":
+        diagnostico.info("host=%s path=%s", request.headers.get("host"), path)
+    if bloquear:
         return JSONResponse(status_code=404, content={"detail": "Not Found"})
     response: Response = await call_next(request)
     return response
