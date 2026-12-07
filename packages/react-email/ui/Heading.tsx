@@ -9,10 +9,10 @@ export const Heading = ({ children }: HeadingProps) => (
 )
 
 const headingStyle = {
-  color: "#17212b",
-  fontSize: "26px",
-  fontWeight: "700",
-  letterSpacing: "-0.3px",
-  lineHeight: "34px",
-  margin: "0 0 20px",
+  color: "#491a15",
+  fontSize: "24px",
+  fontWeight: "600",
+  letterSpacing: "-0.2px",
+  lineHeight: "32px",
+  margin: "0 0 18px",
 }

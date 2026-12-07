@@ -1,5 +1,6 @@
 import { Text } from "@react-email/components"
 import { LinkButton } from "../ui/Button"
+import { Callout, Detail } from "../ui/Callout"
 import { Heading } from "../ui/Heading"
 import { Layout } from "../ui/Layout"
 import { Link } from "../ui/Link"
@@ -21,7 +22,7 @@ export default function ResetPassword({
     <Layout
       title={`${project_name} - Recuperar la contraseña`}
       preview={`Cambia tu contraseña de ${project_name}`}
-      project_name={project_name}
+      reason="Recibes este correo porque alguien pidió cambiar la contraseña de esta cuenta."
     >
       <Heading>Cambia tu contraseña</Heading>
       <Text style={bodyTextStyle}>Hola, {username}:</Text>
@@ -35,26 +36,31 @@ export default function ResetPassword({
         <br />
         <Link href={link}>{link}</Link>
       </Text>
+      <Callout>
+        <Detail
+          label="El enlace vence en"
+          value={`${valid_hours} horas`}
+          mono={false}
+        />
+      </Callout>
       <Text style={supportingTextStyle}>
-        Este enlace vence en {valid_hours} horas.
-      </Text>
-      <Text style={supportingTextStyle}>
-        Si no pediste cambiar la contraseña, puedes ignorar este correo.
+        Si no pediste cambiar la contraseña, ignora este correo: tu contraseña
+        actual sigue funcionando.
       </Text>
     </Layout>
   )
 }
 
 const bodyTextStyle = {
-  color: "#334155",
+  color: "#491a15",
   fontSize: "15px",
-  lineHeight: "26px",
+  lineHeight: "24px",
   margin: "0 0 18px",
 }
 
 const supportingTextStyle = {
-  color: "#64748b",
-  fontSize: "14px",
-  lineHeight: "23px",
-  margin: "0 0 16px",
+  color: "#75594f",
+  fontSize: "13px",
+  lineHeight: "20px",
+  margin: "0 0 18px",
 }

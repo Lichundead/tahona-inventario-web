@@ -9,7 +9,7 @@ export const Link = ({ children, href }: LinkProps) => (
 )
 
 const linkStyle = {
-  color: "#00695c",
+  color: "#491a15",
   textDecoration: "underline",
   wordBreak: "break-all" as const,
 }

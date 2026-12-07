@@ -2,6 +2,7 @@ import { Button } from "@react-email/components"
 
 type ButtonProps = React.PropsWithChildren & { href: string }
 
+// El botón `default` tamaño `lg` del sistema de diseño: chocolate, 40px de alto
 export const LinkButton = ({ children, href }: ButtonProps) => (
   <Button href={href} style={buttonStyle}>
     {children}
@@ -9,15 +10,15 @@ export const LinkButton = ({ children, href }: ButtonProps) => (
 )
 
 const buttonStyle = {
-  backgroundColor: "#00796b",
-  borderRadius: "6px",
-  color: "#ffffff",
+  backgroundColor: "#491a15",
+  borderRadius: "8px",
+  color: "#faf8f4",
   display: "inline-block",
   fontSize: "14px",
-  fontWeight: "700",
+  fontWeight: "500",
   lineHeight: "20px",
-  margin: "8px 0 28px",
-  padding: "13px 28px",
+  margin: "0 0 18px",
+  padding: "10px 24px",
   textAlign: "center" as const,
   textDecoration: "none",
 }
