@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
 import { AparienciaOpciones } from "@/components/Common/Appearance"
+import CargaInicial from "@/components/UserSettings/CargaInicial"
 import ChangePassword from "@/components/UserSettings/ChangePassword"
 import UserInformation from "@/components/UserSettings/UserInformation"
 import useAuth from "@/hooks/useAuth"
@@ -52,6 +53,8 @@ function UserSettings() {
         </div>
         <AparienciaOpciones />
       </section>
+
+      {currentUser.is_superuser && <CargaInicial />}
     </div>
   )
 }
