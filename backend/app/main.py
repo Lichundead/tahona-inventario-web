@@ -138,16 +138,17 @@ async def security_headers(request: Request, call_next: Any) -> Response:
     if not request.url.path.startswith(("/docs", "/redoc")):
         response.headers["Content-Security-Policy"] = CSP
     # Vite pone un hash en el nombre de /assets/*: el navegador no tiene que
-    # revalidarlos. Lo de SIN_HASH sí, o el navegador guardaría un año una
-    # plantilla vieja. Un hash viejo cae en 404 o en el fallback a index.html
-    # (200, text/html), y esos no se cachean
+    # revalidarlos. index.html y lo de SIN_HASH cambian sin cambiar de nombre:
+    # sin Cache-Control el navegador los guarda por su cuenta (una fracción de lo
+    # que llevan sin cambiar) y tras un despliegue sigue mostrando la versión
+    # vieja. no-cache le obliga a preguntar; si nada cambió, recibe un 304. Un
+    # hash viejo cae en 404 o en el fallback a index.html (text/html)
     path = request.url.path
-    if (
-        response.status_code in (200, 304)
-        and path.startswith("/assets/")
-        and not path.startswith(SIN_HASH)
-        and not response.headers.get("content-type", "").startswith("text/html")
+    if response.headers.get("content-type", "").startswith("text/html") or (
+        path.startswith(SIN_HASH)
     ):
+        response.headers["Cache-Control"] = "no-cache"
+    elif response.status_code in (200, 304) and path.startswith("/assets/"):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
 
