@@ -7,6 +7,7 @@ import AddUser from "@/components/Admin/AddUser"
 import { columns, type UserTableData } from "@/components/Admin/columns"
 import { DataTable } from "@/components/Common/DataTable"
 import PendingUsers from "@/components/Pending/PendingUsers"
+import { Badge } from "@/components/ui/badge"
 import useAuth from "@/hooks/useAuth"
 
 function getUsersQueryOptions() {
@@ -56,19 +57,49 @@ function UsersTable() {
   )
 }
 
+const roles = [
+  {
+    nombre: "Administrador",
+    variante: "default",
+    puede:
+      "Gestiona productos, categorías y usuarios, registra ajustes y ve todos los informes.",
+  },
+  {
+    nombre: "Usuario",
+    variante: "secondary",
+    puede: "Registra entradas y salidas y consulta el catálogo y los informes.",
+  },
+] as const
+
 function Admin() {
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Usuarios</h1>
           <p className="text-muted-foreground">
-            Gestiona las cuentas de usuario y sus permisos
+            Quién puede entrar a la app y qué puede hacer
           </p>
         </div>
         <AddUser />
       </div>
-      <UsersTable />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {roles.map((rol) => (
+          <div
+            key={rol.nombre}
+            className="flex items-start gap-3 rounded-xl border bg-card px-4 py-4"
+          >
+            <Badge variant={rol.variante}>{rol.nombre}</Badge>
+            <p className="text-sm text-muted-foreground">{rol.puede}</p>
+          </div>
+        ))}
+      </div>
+      <section
+        aria-label="Lista de usuarios"
+        className="overflow-hidden rounded-xl border bg-card"
+      >
+        <UsersTable />
+      </section>
     </div>
   )
 }

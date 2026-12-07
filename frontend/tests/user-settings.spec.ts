@@ -4,20 +4,11 @@ import { createUser } from "./utils/privateApi.ts"
 import { randomEmail, randomPassword } from "./utils/random"
 import { logInUser, logOutUser } from "./utils/user"
 
-const tabs = ["Mi perfil", "Contraseña"]
-
-test("My profile tab is active by default", async ({ page }) => {
+// Mi cuenta muestra todo a la vez, sin pestañas
+test("Profile, password and appearance are visible", async ({ page }) => {
   await page.goto("/settings")
-  await expect(page.getByRole("tab", { name: "Mi perfil" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  )
-})
-
-test("All tabs are visible", async ({ page }) => {
-  await page.goto("/settings")
-  for (const tab of tabs) {
-    await expect(page.getByRole("tab", { name: tab })).toBeVisible()
+  for (const seccion of ["Mi perfil", "Contraseña", "Apariencia"]) {
+    await expect(page.getByRole("heading", { name: seccion })).toBeVisible()
   }
 })
 
@@ -35,7 +26,6 @@ test.describe("Edit user profile", () => {
   test.beforeEach(async ({ page }) => {
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "Mi perfil" }).click()
   })
 
   test("Edit user name with a valid name", async ({ page }) => {
@@ -73,7 +63,6 @@ test.describe("Edit user email", () => {
     await createUser({ email, password })
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "Mi perfil" }).click()
 
     await page.getByRole("button", { name: "Editar" }).click()
     await page.getByLabel("Correo electrónico").fill(updatedEmail)
@@ -96,7 +85,6 @@ test.describe("Cancel edit actions", () => {
 
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "Mi perfil" }).click()
     await page.getByRole("button", { name: "Editar" }).click()
     await page.getByLabel("Nombre completo").fill("Test User")
     await page.getByRole("button", { name: "Cancelar" }).first().click()
@@ -113,7 +101,6 @@ test.describe("Cancel edit actions", () => {
 
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "Mi perfil" }).click()
     await page.getByRole("button", { name: "Editar" }).click()
     await page.getByLabel("Correo electrónico").fill(randomEmail())
     await page.getByRole("button", { name: "Cancelar" }).first().click()
@@ -136,7 +123,6 @@ test.describe("Change password", () => {
     await logInUser(page, email, password)
 
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "Contraseña" }).click()
     await page.getByTestId("current-password-input").fill(password)
     await page.getByTestId("new-password-input").fill(newPassword)
     await page.getByTestId("confirm-password-input").fill(newPassword)
@@ -163,7 +149,6 @@ test.describe("Change password validation", () => {
   test.beforeEach(async ({ page }) => {
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "Contraseña" }).click()
   })
 
   test("Update password with weak passwords", async ({ page }) => {
@@ -202,45 +187,21 @@ test.describe("Change password validation", () => {
   })
 })
 
-test("Appearance button is visible in sidebar", async ({ page }) => {
-  await page.goto("/settings")
-  await expect(page.getByTestId("theme-button")).toBeVisible()
-})
-
+// El tema se elige en Mi cuenta, con un radio por opción
 test("User can switch between theme modes", async ({ page }) => {
   await page.goto("/settings")
 
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("dark-mode").click()
+  await page.getByRole("radio", { name: "Oscuro" }).check()
   await expect(page.locator("html")).toHaveClass(/dark/)
 
-  await expect(page.getByTestId("dark-mode")).not.toBeVisible()
-
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("light-mode").click()
+  await page.getByRole("radio", { name: "Claro" }).check()
   await expect(page.locator("html")).toHaveClass(/light/)
 })
 
 test("Selected mode is preserved across sessions", async ({ page }) => {
   await page.goto("/settings")
 
-  await page.getByTestId("theme-button").click()
-  if (
-    await page.evaluate(() =>
-      document.documentElement.classList.contains("dark"),
-    )
-  ) {
-    await page.getByTestId("light-mode").click()
-    await page.getByTestId("theme-button").click()
-  }
-
-  const isLightMode = await page.evaluate(() =>
-    document.documentElement.classList.contains("light"),
-  )
-  expect(isLightMode).toBe(true)
-
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("dark-mode").click()
+  await page.getByRole("radio", { name: "Oscuro" }).check()
   let isDarkMode = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
   )

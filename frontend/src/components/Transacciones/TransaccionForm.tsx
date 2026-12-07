@@ -30,7 +30,9 @@ import {
 } from "@/components/ui/select"
 import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
+import { cantidadConSigno, fechaCorta, fechaMovimiento } from "./formato"
 
 // Misma clave que la página de productos y el dashboard, así comparten la caché
 export const productosQueryOptions = {
@@ -64,14 +66,33 @@ const defaultValues: FormData = {
 
 interface TransaccionFormProps {
   tipo: TipoTransaccion
+  // Producto elegido al llegar, p. ej. desde «Reponer» en el dashboard
+  productoInicial?: string
+}
+
+const textos = {
+  entrada: {
+    titulo: "Registrar entrada",
+    historial: "Entradas recientes",
+    nota: "Proveedor, factura…",
+    ajuste:
+      "Corrige el stock después de un conteo. No crea lote ni pide fecha de vencimiento.",
+  },
+  salida: {
+    titulo: "Registrar salida",
+    historial: "Salidas recientes",
+    nota: "Para qué: producción, merma…",
+    ajuste: "Corrige el stock después de un conteo.",
+  },
 }
 
 // Formulario e historial de entradas o de salidas, según la prop tipo. Lo usan
 // las páginas /entradas y /salidas
-const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
+const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const { user } = useAuth()
+  const texto = textos[tipo]
 
   const { data: productosResponse, isLoading: loadingProductos } = useQuery(
     productosQueryOptions,
@@ -90,18 +111,31 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     mode: "onBlur",
-    defaultValues,
+    defaultValues: { ...defaultValues, producto_id: productoInicial ?? "" },
   })
 
-  const productoSeleccionado = productosResponse?.data.find(
-    (producto) => producto.id === form.watch("producto_id"),
-  )
+  const productos = new Map(productosResponse?.data.map((p) => [p.id, p]))
+  const productoSeleccionado = productos.get(form.watch("producto_id"))
   // CU-10: un ajuste corrige un conteo, no es un lote nuevo, así que no lleva
   // fecha de vencimiento
   const pideFecha =
     tipo === "entrada" &&
     !!productoSeleccionado?.alerta_caducidad &&
     !form.watch("es_ajuste")
+
+  // Los cinco productos movidos más recientemente, para elegirlos con un clic
+  const recientes = [
+    ...new Set(historial?.data.map((t) => t.producto_id)),
+  ].flatMap((id) => productos.get(id) ?? [])
+  recientes.length = Math.min(recientes.length, 5)
+
+  // Vista previa del stock que queda tras registrar
+  const antes = productoSeleccionado?.stock ?? 0
+  const minimo = productoSeleccionado?.stock_minimo ?? 0
+  const cantidad = form.watch("cantidad")
+  const valida = Number.isInteger(cantidad) && cantidad > 0
+  const despues = tipo === "entrada" ? antes + cantidad : antes - cantidad
+  const unidad = productoSeleccionado?.unidad ?? ""
 
   const mutation = useMutation({
     mutationFn: (data: FormData) =>
@@ -139,9 +173,7 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
   // simultáneo puede dejar el texto desactualizado; leer la alerta de la respuesta
   // de la API si eso llega a importar
   const avisoAlerta = (data: FormData) => {
-    const producto = productosResponse?.data.find(
-      (p) => p.id === data.producto_id,
-    )
+    const producto = productos.get(data.producto_id)
     if (!producto) return ""
     const antes = producto.stock ?? 0
     const minimo = producto.stock_minimo ?? 0
@@ -171,7 +203,7 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
       data.cantidad > productoSeleccionado.stock
     ) {
       form.setError("cantidad", {
-        message: `Stock disponible: ${productoSeleccionado.stock}`,
+        message: `No hay stock suficiente para esta salida (quedan ${antes} ${unidad}).`,
       })
       return
     }
@@ -179,15 +211,51 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
     mutation.mutate(data)
   }
 
-  const titulo = tipo === "entrada" ? "Registrar entrada" : "Registrar salida"
-
   return (
-    <div className="flex flex-col gap-6">
-      <section className="rounded-lg border p-5">
-        <h2 className="mb-4 text-lg font-semibold">{titulo}</h2>
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+      <section
+        aria-labelledby="titulo-registro"
+        className="rounded-xl border bg-card p-6"
+      >
+        <h2 id="titulo-registro" className="mb-5 text-base font-semibold">
+          {texto.titulo}
+        </h2>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5">
+            {recientes.length > 0 && (
+              <fieldset className="grid gap-2">
+                <legend className="mb-2 text-xs font-semibold text-muted-foreground">
+                  Usados hace poco
+                </legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {recientes.map((p) => {
+                    const elegido = p.id === productoSeleccionado?.id
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={elegido}
+                        onClick={() =>
+                          form.setValue("producto_id", p.id, {
+                            shouldValidate: true,
+                          })
+                        }
+                        className={cn(
+                          "h-8 rounded-full border px-3 text-sm transition-colors",
+                          elegido
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "bg-card hover:bg-accent",
+                        )}
+                      >
+                        {p.nombre}
+                      </button>
+                    )
+                  })}
+                </div>
+              </fieldset>
+            )}
+
             <FormField
               control={form.control}
               name="producto_id"
@@ -219,62 +287,71 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
                       ))}
                     </SelectContent>
                   </Select>
+                  {productoSeleccionado && (
+                    <FormDescription className="flex items-center gap-2">
+                      <span>
+                        Hay{" "}
+                        <strong className="font-semibold text-foreground tabular-nums">
+                          {antes} {unidad}
+                        </strong>{" "}
+                        · mínimo {minimo} {unidad}
+                      </span>
+                      <EstadoStock stock={antes} minimo={minimo} />
+                    </FormDescription>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            {productoSeleccionado && (
-              <p className="text-sm text-muted-foreground">
-                Stock actual: {productoSeleccionado.stock ?? 0}{" "}
-                {productoSeleccionado.unidad ?? ""} · Mínimo:{" "}
-                {productoSeleccionado.stock_minimo ?? 0}
-                {(productoSeleccionado.stock ?? 0) <
-                  (productoSeleccionado.stock_minimo ?? 0) && (
-                  <Badge variant="destructive" className="ml-2">
-                    Stock bajo
-                  </Badge>
-                )}
-              </p>
-            )}
-
-            <FormField
-              control={form.control}
-              name="cantidad"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Cantidad *</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="number"
-                      min={1}
-                      step={1}
-                      {...field}
-                      onChange={(event) =>
-                        field.onChange(event.target.valueAsNumber)
-                      }
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {pideFecha && (
+            <div className={cn("grid gap-4", pideFecha && "grid-cols-2")}>
               <FormField
                 control={form.control}
-                name="fecha_vencimiento"
+                name="cantidad"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Fecha de vencimiento *</FormLabel>
-                    <FormControl>
-                      <Input type="date" {...field} />
-                    </FormControl>
+                    <FormLabel>Cantidad *</FormLabel>
+                    <div className="relative">
+                      <FormControl>
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          step={1}
+                          className="pr-14 text-base font-semibold tabular-nums"
+                          {...field}
+                          onChange={(event) =>
+                            field.onChange(event.target.valueAsNumber)
+                          }
+                        />
+                      </FormControl>
+                      {unidad && (
+                        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
+                          {unidad}
+                        </span>
+                      )}
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-            )}
+
+              {pideFecha && (
+                <FormField
+                  control={form.control}
+                  name="fecha_vencimiento"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Fecha de vencimiento *</FormLabel>
+                      <FormControl>
+                        <Input type="date" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+            </div>
 
             <FormField
               control={form.control}
@@ -283,7 +360,7 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
                 <FormItem>
                   <FormLabel>Observaciones</FormLabel>
                   <FormControl>
-                    <Input placeholder="Observaciones opcionales" {...field} />
+                    <Input placeholder={texto.nota} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -304,55 +381,101 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
                     </FormControl>
                     <FormLabel className="font-normal">Es ajuste</FormLabel>
                     <FormDescription className="w-full">
-                      Corrige el stock después de un conteo. Un ajuste de
-                      entrada no pide fecha de vencimiento.
+                      {texto.ajuste}
                     </FormDescription>
                   </FormItem>
                 )}
               />
             )}
 
-            <div className="flex justify-end">
-              <LoadingButton type="submit" loading={mutation.isPending}>
-                {titulo}
-              </LoadingButton>
-            </div>
+            {productoSeleccionado && valida && (
+              <output className="flex items-center justify-between gap-3 rounded-lg bg-secondary px-4 py-3">
+                <span className="grid gap-0.5">
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    Stock después de registrar
+                  </span>
+                  <span className="font-semibold tabular-nums">
+                    {antes} → {despues < 0 ? "no alcanza" : despues} {unidad}
+                  </span>
+                </span>
+                {despues >= 0 && (
+                  <EstadoStock stock={despues} minimo={minimo} />
+                )}
+              </output>
+            )}
+
+            <LoadingButton
+              type="submit"
+              size="lg"
+              className="w-full"
+              loading={mutation.isPending}
+            >
+              {texto.titulo}
+            </LoadingButton>
           </form>
         </Form>
       </section>
 
-      <section className="rounded-lg border p-5">
-        <h2 className="mb-4 text-lg font-semibold">
-          Historial de {tipo === "entrada" ? "entradas" : "salidas"}
-        </h2>
+      <section
+        aria-labelledby="titulo-historial"
+        className="overflow-hidden rounded-xl border bg-card"
+      >
+        <div className="grid gap-0.5 px-6 pt-5 pb-4">
+          <h2 id="titulo-historial" className="text-base font-semibold">
+            {texto.historial}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Los 100 más recientes. Para periodos anteriores, usa Informes.
+          </p>
+        </div>
 
         {loadingHistorial ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="border-t px-6 py-6 text-sm text-muted-foreground">
             Cargando movimientos...
           </p>
         ) : historial?.data.length ? (
-          <div className="overflow-x-auto">
+          <section
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: tabla desplazable con el teclado (guía responsive-table)
+            tabIndex={0}
+            aria-labelledby="titulo-historial"
+            className="overflow-x-auto"
+          >
             <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b text-muted-foreground">
-                  <th className="p-3">Fecha</th>
-                  <th className="p-3">Producto</th>
-                  <th className="p-3">Cantidad</th>
-                  <th className="p-3">Observaciones</th>
+              <thead className="bg-sidebar text-xs text-muted-foreground">
+                <tr className="border-y">
+                  <th scope="col" className="px-6 py-2 font-medium">
+                    Fecha
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Producto
+                  </th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                    Cantidad
+                  </th>
+                  {tipo === "entrada" && (
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Vence
+                    </th>
+                  )}
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Registró
+                  </th>
+                  <th scope="col" className="px-6 py-2 font-medium">
+                    Observaciones
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {historial.data.map((movimiento) => {
-                  const producto = productosResponse?.data.find(
-                    (item) => item.id === movimiento.producto_id,
-                  )
-
+                  const producto = productos.get(movimiento.producto_id)
                   return (
-                    <tr key={movimiento.id} className="border-b">
-                      <td className="p-3">
-                        {new Date(movimiento.fecha).toLocaleString("es-CO")}
+                    <tr key={movimiento.id} className="border-b last:border-0">
+                      <td className="px-6 py-3 whitespace-nowrap text-muted-foreground">
+                        <time dateTime={movimiento.fecha}>
+                          {fechaMovimiento(movimiento.fecha)}
+                        </time>
                       </td>
-                      <td className="p-3">
+                      <td className="px-3 py-3 font-medium">
                         <span className="flex items-center gap-2">
                           {producto?.nombre ?? "Producto no disponible"}
                           {movimiento.es_ajuste && (
@@ -360,16 +483,30 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
                           )}
                         </span>
                       </td>
-                      <td className="p-3">{movimiento.cantidad}</td>
-                      <td className="p-3">{movimiento.nota || "—"}</td>
+                      <td className="px-3 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
+                        {cantidadConSigno(movimiento, producto?.unidad)}
+                      </td>
+                      {tipo === "entrada" && (
+                        <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">
+                          {movimiento.fecha_vencimiento
+                            ? fechaCorta(movimiento.fecha_vencimiento)
+                            : "—"}
+                        </td>
+                      )}
+                      <td className="max-w-40 truncate px-3 py-3 text-muted-foreground">
+                        {movimiento.usuario}
+                      </td>
+                      <td className="px-6 py-3 text-muted-foreground">
+                        {movimiento.nota || "—"}
+                      </td>
                     </tr>
                   )
                 })}
               </tbody>
             </table>
-          </div>
+          </section>
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <p className="border-t px-6 py-6 text-sm text-muted-foreground">
             Todavía no hay movimientos registrados.
           </p>
         )}
@@ -378,4 +515,18 @@ const TransaccionForm = ({ tipo }: TransaccionFormProps) => {
   )
 }
 
+// RN-10: la misma regla con que el backend abre la alerta de stock mínimo
+function EstadoStock({ stock, minimo }: { stock: number; minimo: number }) {
+  return stock < minimo ? (
+    <Badge variant="destructive">Stock bajo</Badge>
+  ) : (
+    <Badge variant="secondary">OK</Badge>
+  )
+}
+
 export default TransaccionForm
+
+// ?producto=<id> en /entradas y /salidas elige el producto al llegar
+export const busquedaMovimiento = z.object({
+  producto: z.string().optional().catch(undefined),
+})

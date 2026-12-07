@@ -8,11 +8,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from "@/components/ui/sidebar"
 
 type LucideIcon = React.FC<React.SVGProps<SVGSVGElement>>
 
@@ -22,47 +17,50 @@ const ICON_MAP: Record<Theme, LucideIcon> = {
   dark: Moon,
 }
 
-export const SidebarAppearance = () => {
-  const { isMobile } = useSidebar()
+const OPCIONES: { valor: Theme; nombre: string; muestra: string }[] = [
+  { valor: "light", nombre: "Claro", muestra: "bg-[#faf8f4]" },
+  { valor: "dark", nombre: "Oscuro", muestra: "bg-[#1b1715]" },
+  {
+    valor: "system",
+    nombre: "Como el sistema",
+    muestra: "bg-[linear-gradient(90deg,#faf8f4_50%,#1b1715_50%)]",
+  },
+]
+
+// Tema elegido con radios, en Mi cuenta. Se guarda en este navegador
+export const AparienciaOpciones = () => {
   const { setTheme, theme } = useTheme()
-  const Icon = ICON_MAP[theme]
 
   return (
-    <SidebarMenuItem>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <SidebarMenuButton tooltip="Appearance" data-testid="theme-button">
-            <Icon className="size-4 text-muted-foreground" />
-            <span>Apariencia</span>
-            <span className="sr-only">Cambiar tema</span>
-          </SidebarMenuButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side={isMobile ? "top" : "right"}
-          align="end"
-          className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
-        >
-          <DropdownMenuItem
-            data-testid="light-mode"
-            onClick={() => setTheme("light")}
+    <fieldset className="grid gap-3 sm:grid-cols-3 sm:max-w-xl">
+      <legend className="sr-only">Tema</legend>
+      {OPCIONES.map((o) => {
+        const Icon = ICON_MAP[o.valor]
+        return (
+          <label
+            key={o.valor}
+            className="flex cursor-pointer flex-col gap-2.5 rounded-lg border p-2.5 has-checked:border-2 has-checked:border-primary has-focus-visible:ring-2 has-focus-visible:ring-ring"
           >
-            <Sun className="mr-2 h-4 w-4" />
-            Claro
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            data-testid="dark-mode"
-            onClick={() => setTheme("dark")}
-          >
-            <Moon className="mr-2 h-4 w-4" />
-            Oscuro
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setTheme("system")}>
-            <Monitor className="mr-2 h-4 w-4" />
-            Sistema
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SidebarMenuItem>
+            <span
+              aria-hidden
+              className={`h-14 rounded-md border ${o.muestra}`}
+            />
+            <span className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="tema"
+                value={o.valor}
+                checked={theme === o.valor}
+                onChange={() => setTheme(o.valor)}
+                className="accent-primary"
+              />
+              <Icon className="size-4 text-muted-foreground" aria-hidden />
+              {o.nombre}
+            </span>
+          </label>
+        )
+      })}
+    </fieldset>
   )
 }
 

@@ -192,6 +192,9 @@ class TransaccionPublic(TransaccionBase):
     id: uuid.UUID
     fecha: datetime
     usuario_id: uuid.UUID
+    # Nombre (o correo, si no tiene) de quien lo registró. La lista de usuarios es
+    # solo para el superusuario, así que el historial lo trae ya resuelto
+    usuario: str | None = None
 
 
 class TransaccionesPublic(SQLModel):

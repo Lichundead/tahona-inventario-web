@@ -8,7 +8,7 @@ test("Admin page is accessible and shows correct title", async ({ page }) => {
   await page.goto("/admin")
   await expect(page.getByRole("heading", { name: "Usuarios" })).toBeVisible()
   await expect(
-    page.getByText("Gestiona las cuentas de usuario y sus permisos"),
+    page.getByText("Quién puede entrar a la app y qué puede hacer"),
   ).toBeVisible()
 })
 

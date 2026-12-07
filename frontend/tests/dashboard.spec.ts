@@ -17,7 +17,7 @@ async function registrar(
 // The panels render once the alertas load, so a count of 0 isn't read while loading
 async function abrirDashboard(page: Page) {
   await page.goto("/")
-  await expect(page.getByRole("heading", { name: "Stock bajo" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Qué reponer" })).toBeVisible()
 }
 
 test("Una salida bajo el mínimo abre la alerta y una entrada la cierra", async ({
@@ -28,7 +28,7 @@ test("Una salida bajo el mínimo abre la alerta y una entrada la cierra", async 
     stock_minimo: 5,
     entrada: 10,
   })
-  const alerta = page.getByRole("listitem").filter({ hasText: producto.nombre })
+  const alerta = page.getByRole("row").filter({ hasText: producto.nombre })
 
   await abrirDashboard(page)
   await expect(alerta).toHaveCount(0)
@@ -40,7 +40,10 @@ test("Una salida bajo el mínimo abre la alerta y una entrada la cierra", async 
   await expect(
     alerta.getByRole("progressbar", { name: `Stock de ${producto.nombre}` }),
   ).toHaveAttribute("value", "2")
-  await expect(alerta.getByRole("link")).toHaveAttribute("href", "/productos")
+  await expect(alerta.getByRole("link", { name: /Reponer/ })).toHaveAttribute(
+    "href",
+    `/entradas?producto=${producto.id}`,
+  )
 
   await registrar(page, "entrada", producto.nombre, 10)
   await expect(page.getByText("se cerró su alerta")).toBeVisible()
@@ -57,7 +60,7 @@ test("Crear un producto con mínimo abre su alerta en el dashboard", async ({
   await abrirDashboard(page)
 
   await expect(
-    page.getByRole("listitem").filter({ hasText: producto.nombre }),
+    page.getByRole("row").filter({ hasText: producto.nombre }),
   ).toContainText("0 de 3 unidad")
 })
 
@@ -66,7 +69,11 @@ test("Descarta una alerta de caducidad tras confirmar", async ({
   request,
 }) => {
   const { producto } = await createProductoPorVencer(request)
-  const alerta = page.getByRole("listitem").filter({ hasText: producto.nombre })
+  // Solo el panel de caducidad: «Movimientos de hoy» también lista el producto
+  const alerta = page
+    .getByRole("region", { name: "Vence pronto" })
+    .getByRole("listitem")
+    .filter({ hasText: producto.nombre })
   const abrir = alerta.getByRole("button", {
     name: `Descartar alerta de ${producto.nombre}`,
   })
@@ -98,7 +105,7 @@ test("Las alertas de stock mínimo no se pueden descartar", async ({
   const { producto } = await createProducto(request, { stock_minimo: 3 })
 
   await abrirDashboard(page)
-  const alerta = page.getByRole("listitem").filter({ hasText: producto.nombre })
+  const alerta = page.getByRole("row").filter({ hasText: producto.nombre })
   await expect(alerta).toContainText("0 de 3 unidad")
   await expect(alerta.getByRole("button", { name: /Descartar/ })).toHaveCount(0)
 })

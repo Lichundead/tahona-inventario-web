@@ -18,7 +18,7 @@ test("Registra una entrada y actualiza el stock", async ({ page, request }) => {
 
   await page.goto("/entradas")
   await elegirProducto(page, producto.nombre)
-  await expect(page.getByText("Stock actual: 2 unidad")).toBeVisible()
+  await expect(page.getByText("Hay 2 unidad")).toBeVisible()
   await expect(page.getByLabel("Fecha de vencimiento")).toHaveCount(0)
   await page.getByLabel("Cantidad").fill("5")
   await page.getByLabel("Observaciones").fill("Proveedor de prueba")
@@ -28,7 +28,7 @@ test("Registra una entrada y actualiza el stock", async ({ page, request }) => {
   const row = (await findRow(page, producto.nombre)).filter({
     hasText: "Proveedor de prueba",
   })
-  await expect(row.getByRole("cell").nth(2)).toHaveText("5")
+  await expect(row.getByRole("cell").nth(2)).toHaveText("+5 unidad")
 
   await page.goto("/productos")
   await expect(await findRow(page, producto.nombre)).toContainText("7 unidad")
@@ -58,14 +58,14 @@ test("Registra una salida y descuenta el stock", async ({ page, request }) => {
 
   await page.goto("/salidas")
   await elegirProducto(page, producto.nombre)
-  await expect(page.getByText("Stock actual: 10 unidad")).toBeVisible()
+  await expect(page.getByText("Hay 10 unidad")).toBeVisible()
   await expect(page.getByLabel("Fecha de vencimiento")).toHaveCount(0)
   await page.getByLabel("Cantidad").fill("4")
   await page.getByRole("button", { name: "Registrar salida" }).click()
 
   await expect(page.getByText("Salida registrada")).toBeVisible()
   const row = await findRow(page, producto.nombre)
-  await expect(row.getByRole("cell").nth(2)).toHaveText("4")
+  await expect(row.getByRole("cell").nth(2)).toHaveText("−4 unidad")
 
   await page.goto("/productos")
   await expect(await findRow(page, producto.nombre)).toContainText("6 unidad")
@@ -80,7 +80,11 @@ test("Rechaza una salida mayor que el stock", async ({ page, request }) => {
   await page.getByRole("button", { name: "Registrar salida" }).click()
 
   // The form stops it before calling the API (RN-04)
-  await expect(page.getByText("Stock disponible: 3")).toBeVisible()
+  await expect(
+    page.getByText(
+      "No hay stock suficiente para esta salida (quedan 3 unidad).",
+    ),
+  ).toBeVisible()
   await expect(page.getByText("Salida registrada")).toHaveCount(0)
   await page.goto("/productos")
   await expect(await findRow(page, producto.nombre)).toContainText("3 unidad")
