@@ -2,7 +2,7 @@ import { AxiosError } from "axios"
 
 // Saca el texto del campo detail de un error de FastAPI. Si detail es una lista
 // (errores de validación de Pydantic), toma el primero
-function extractErrorMessage(err: Error): string {
+export function extractErrorMessage(err: Error): string {
   if (err instanceof AxiosError) {
     const errDetail = (err.response?.data as any)?.detail
     if (Array.isArray(errDetail) && errDetail.length > 0) {

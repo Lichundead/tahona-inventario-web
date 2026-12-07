@@ -7,8 +7,6 @@ import {
   type UserPublic,
   UsersService,
 } from "@/client"
-import { handleError } from "@/utils"
-import useCustomToast from "./useCustomToast"
 
 // Solo mira si hay un token guardado. Si caducó o el usuario ya no está activo,
 // la primera petición falla con 401 y main.tsx lleva al login
@@ -18,7 +16,6 @@ const isLoggedIn = () => {
 
 const useAuth = () => {
   const navigate = useNavigate()
-  const { showErrorToast } = useCustomToast()
 
   const { data: user } = useQuery<UserPublic | null, Error>({
     queryKey: ["currentUser"],
@@ -39,7 +36,7 @@ const useAuth = () => {
     onSuccess: () => {
       navigate({ to: "/" })
     },
-    onError: handleError.bind(showErrorToast),
+    // El error se muestra dentro del formulario de login, no en un aviso
   })
 
   const logout = () => {

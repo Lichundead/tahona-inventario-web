@@ -14,6 +14,7 @@ import { AuthLayout } from "@/components/Common/AuthLayout"
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -29,18 +30,14 @@ const searchSchema = z.object({
   token: z.string().catch(""),
 })
 
-const formSchema = z
-  .object({
-    new_password: z
-      .string()
-      .min(1, { message: "Ingresa la contraseña" })
-      .min(8, { message: "La contraseña debe tener al menos 8 caracteres" }),
-    confirm_password: z.string().min(1, { message: "Confirma la contraseña" }),
-  })
-  .refine((data) => data.new_password === data.confirm_password, {
-    message: "Las contraseñas no coinciden",
-    path: ["confirm_password"],
-  })
+// Un solo campo: el botón Mostrar sirve para revisarla, en vez de escribirla dos
+// veces
+const formSchema = z.object({
+  new_password: z
+    .string()
+    .min(1, { message: "Ingresa la contraseña" })
+    .min(8, { message: "La contraseña debe tener al menos 8 caracteres" }),
+})
 
 type FormData = z.infer<typeof formSchema>
 
@@ -75,7 +72,6 @@ function ResetPassword() {
     criteriaMode: "all",
     defaultValues: {
       new_password: "",
-      confirm_password: "",
     },
   })
 
@@ -99,64 +95,60 @@ function ResetPassword() {
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
-          className="flex flex-col gap-6"
+          className="flex flex-col gap-5"
         >
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">Restablecer contraseña</h1>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-3xl font-semibold tracking-tight">
+              Elige una contraseña nueva
+            </h1>
+            <p className="text-muted-foreground">
+              Al guardarla se cierran las sesiones abiertas con la anterior.
+            </p>
           </div>
 
-          <div className="grid gap-4">
-            <FormField
-              control={form.control}
-              name="new_password"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Nueva contraseña</FormLabel>
-                  <FormControl>
-                    <PasswordInput
-                      data-testid="new-password-input"
-                      placeholder="Nueva contraseña"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+          <FormField
+            control={form.control}
+            name="new_password"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Contraseña nueva</FormLabel>
+                <FormControl>
+                  <PasswordInput
+                    data-testid="new-password-input"
+                    autoComplete="new-password"
+                    required
+                    minLength={8}
+                    className="h-11"
+                    {...field}
+                  />
+                </FormControl>
+                <FormDescription>
+                  Al menos 8 caracteres. Usa el ojo para revisarla antes de
+                  guardar.
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
-            <FormField
-              control={form.control}
-              name="confirm_password"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Confirmar contraseña</FormLabel>
-                  <FormControl>
-                    <PasswordInput
-                      data-testid="confirm-password-input"
-                      placeholder="Confirmar contraseña"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+          <LoadingButton
+            type="submit"
+            size="lg"
+            className="mt-1 h-11 w-full"
+            loading={mutation.isPending}
+          >
+            Guardar contraseña
+          </LoadingButton>
 
-            <LoadingButton
-              type="submit"
-              className="w-full"
-              loading={mutation.isPending}
+          <p className="text-center text-sm text-muted-foreground">
+            ¿La recordaste?{" "}
+            <RouterLink
+              to="/login"
+              className="font-medium text-foreground underline-offset-4 hover:underline"
             >
-              Restablecer contraseña
-            </LoadingButton>
-          </div>
-
-          <div className="text-center text-sm">
-            ¿Recuerdas tu contraseña?{" "}
-            <RouterLink to="/login" className="underline underline-offset-4">
               Inicia sesión
             </RouterLink>
-          </div>
+          </p>
         </form>
       </Form>
     </AuthLayout>
