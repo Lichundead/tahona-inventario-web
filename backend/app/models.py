@@ -271,7 +271,10 @@ class ResumenProducto(SQLModel):
     stock_inicial: int
     entradas: int
     salidas: int
+    # Neto de los ajustes del periodo, con signo: un ajuste de salida resta
+    ajustes: int
     stock_final: int
+    stock_minimo: int
 
 
 class ResumenPublic(SQLModel):

@@ -12,7 +12,7 @@ for (const timezoneId of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
       request,
     }) => {
       const { producto } = await createProducto(request, { entrada: 4 })
-      const fila = [producto.nombre, "unidad", "0", "4", "0", "4"]
+      const fila = [producto.nombre, "unidad", "0", "4", "0", "0", "4"]
 
       await page.goto("/informes")
       const row = await findRow(page, producto.nombre)
@@ -34,7 +34,9 @@ test.describe("Exportar el resumen", () => {
 
     const download = page.waitForEvent("download")
     await page.getByRole("button", { name: "Excel" }).click()
-    expect((await download).suggestedFilename()).toBe("resumen-2026-11-18.xlsx")
+    expect((await download).suggestedFilename()).toBe(
+      "informe-diario-2026-11-18.xlsx",
+    )
   })
 
   test("Descarga el resumen del mes en Excel", async ({ page, request }) => {
@@ -45,7 +47,7 @@ test.describe("Exportar el resumen", () => {
     const download = page.waitForEvent("download")
     await page.getByRole("button", { name: "Excel" }).click()
     expect((await download).suggestedFilename()).toMatch(
-      /^resumen-\d{4}-\d{2}\.xlsx$/,
+      /^informe-mensual-\d{4}-\d{2}\.xlsx$/,
     )
   })
 })
@@ -57,5 +59,7 @@ test("Descarga el resumen de un día en PDF", async ({ page, request }) => {
 
   const download = page.waitForEvent("download")
   await page.getByRole("button", { name: "PDF" }).click()
-  expect((await download).suggestedFilename()).toBe("resumen-2026-11-18.pdf")
+  expect((await download).suggestedFilename()).toBe(
+    "informe-diario-2026-11-18.pdf",
+  )
 })

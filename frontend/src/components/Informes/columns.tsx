@@ -34,5 +34,6 @@ export const columns: ColumnDef<DataTableFeatures, ResumenProducto>[] = [
   numero("stock_inicial", "Stock inicial"),
   numero("entradas", "Entradas"),
   numero("salidas", "Salidas"),
+  numero("ajustes", "Ajustes"),
   numero("stock_final", "Stock final"),
 ]
