@@ -10,6 +10,7 @@ import uuid
 from datetime import date, datetime
 from io import BytesIO
 from typing import Any
+from zipfile import ZipFile
 
 from openpyxl import load_workbook
 from sqlmodel import Session, select
@@ -24,6 +25,19 @@ from app.models import (
 )
 
 CADUCIDAD = {"sí": True, "si": True, "no": False}
+# Una pastelería tiene cientos de productos. El tope de 5 MB es del zip: sin
+# este, 5 MB de filas repetidas son un minuto de CPU y una respuesta de 50 MB
+MAX_FILAS = 5000
+# El .xlsx es un zip: 5 MB pueden ser cientos de MB de XML, y openpyxl recorre
+# cada hoja entera al abrirla si no declara su tamaño. 5000 filas reales son ~2 MB
+MAX_XML = 20 * 1024 * 1024
+
+
+DEMASIADO = "El archivo tiene demasiados datos: divide la carga en varios archivos"
+
+
+class FilasDeMas(Exception):
+    pass
 
 
 def _texto(v: Any) -> str:
@@ -54,12 +68,21 @@ def _fecha(v: Any) -> date | None:
 
 
 def _filas(hoja: Any, columnas: int) -> Any:
-    """(número de fila, valores) de las filas con algún dato, sin el encabezado."""
+    """(número de fila, valores) de las filas con algún dato, sin el encabezado.
+    Lee como mucho una fila más que MAX_FILAS: si tiene datos, lanza FilasDeMas."""
     for fila, valores in enumerate(
-        hoja.iter_rows(min_row=2, max_col=columnas, values_only=True), start=2
+        hoja.iter_rows(
+            min_row=2, max_row=MAX_FILAS + 2, max_col=columnas, values_only=True
+        ),
+        start=2,
     ):
         valores = (list(valores) + [None] * columnas)[:columnas]
         if any(_texto(v) for v in valores):
+            if fila > MAX_FILAS + 1:
+                raise FilasDeMas(
+                    f"La hoja «{hoja.title}» pasa de {MAX_FILAS} filas: "
+                    "divide la carga en varios archivos"
+                )
             yield fila, valores
 
 
@@ -67,11 +90,29 @@ def cargar(
     *, session: Session, contenido: bytes, usuario_id: uuid.UUID, confirmar: bool
 ) -> CargaInicialResumen:
     try:
+        # zipfile no descomprime más allá del tamaño que declara cada archivo
+        with ZipFile(BytesIO(contenido)) as z:
+            if sum(i.file_size for i in z.infolist()) > MAX_XML:
+                return CargaInicialResumen(errores=[DEMASIADO])
         libro = load_workbook(BytesIO(contenido), read_only=True, data_only=True)
     except (
         Exception
     ):  # el archivo viene del usuario: cualquier fallo es "no es un Excel"
         return CargaInicialResumen(errores=["El archivo no es un Excel (.xlsx) válido"])
+    # openpyxl pide cerrar a mano los libros abiertos en read_only
+    try:
+        return _cargar(
+            libro, session=session, usuario_id=usuario_id, confirmar=confirmar
+        )
+    except FilasDeMas as e:
+        return CargaInicialResumen(errores=[str(e)])
+    finally:
+        libro.close()
+
+
+def _cargar(
+    libro: Any, *, session: Session, usuario_id: uuid.UUID, confirmar: bool
+) -> CargaInicialResumen:
     faltan = [h for h in ("Productos", "Stock inicial") if h not in libro.sheetnames]
     if faltan:
         return CargaInicialResumen(
@@ -80,7 +121,8 @@ def cargar(
 
     errores: list[str] = []
     existentes = set(session.exec(select(Producto.nombre)).all())
-    categorias = {c.nombre: c for c in session.exec(select(Categoria)).all()}
+    # Por casefold: «harinas» en la hoja es la categoría «Harinas» que ya existe
+    categorias = {c.nombre.casefold(): c for c in session.exec(select(Categoria)).all()}
     nuevas: dict[str, Categoria] = {}
     productos: dict[str, Producto] = {}
     vistos: set[str] = (
@@ -119,8 +161,8 @@ def cargar(
             errores.append(f"Productos, fila {fila}: {'; '.join(problemas)}")
             continue
         assert stock_minimo is not None and alerta is not None  # validados arriba
-        cat = categorias.get(categoria) or nuevas.setdefault(
-            categoria, Categoria(nombre=categoria)
+        cat = categorias.get(categoria.casefold()) or nuevas.setdefault(
+            categoria.casefold(), Categoria(nombre=categoria)
         )
         productos[nombre] = Producto(
             nombre=nombre,

@@ -85,6 +85,8 @@ const CargaInicial = () => {
           id="archivo-carga"
           type="file"
           accept=".xlsx"
+          // Si cambiara durante la revisión, el resumen sería de otro archivo
+          disabled={revisar.isPending || cargar.isPending}
           onChange={(e) => {
             setArchivo(e.target.files?.[0] ?? null)
             setResumen(null)

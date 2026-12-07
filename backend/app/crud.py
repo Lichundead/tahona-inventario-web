@@ -9,7 +9,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlmodel import Session, case, col, func, not_, or_, select
+from sqlmodel import Session, case, col, func, or_, select
 
 from app.core.config import settings
 from app.core.security import get_password_hash, verify_password
@@ -192,7 +192,7 @@ def sincronizar_alertas_caducidad(
         .where(
             Alerta.tipo == TipoAlerta.caducidad,
             Alerta.estado == EstadoAlerta.activa,
-            or_(stock.c.stock <= 0, not_(col(Producto.alerta_caducidad))),
+            or_(stock.c.stock <= 0, col(Producto.alerta_caducidad).is_(False)),
         )
     )
     if producto_id:
