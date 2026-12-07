@@ -68,8 +68,19 @@ const ChangePassword = () => {
   }
 
   return (
-    <div className="max-w-md">
-      <h3 className="text-lg font-semibold py-4">Cambiar contraseña</h3>
+    <section
+      aria-labelledby="titulo-clave"
+      className="flex flex-col gap-5 rounded-xl border bg-card p-6"
+    >
+      <div className="grid gap-0.5">
+        <h2 id="titulo-clave" className="text-base font-semibold">
+          Contraseña
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Al cambiarla se cierra la sesión en todos tus equipos, también en
+          este.
+        </p>
+      </div>
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
@@ -141,7 +152,7 @@ const ChangePassword = () => {
           </LoadingButton>
         </form>
       </Form>
-    </div>
+    </section>
   )
 }
 

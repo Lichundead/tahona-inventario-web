@@ -2,8 +2,10 @@ import type { ColumnDef } from "@tanstack/react-table"
 
 import type { UserPublic } from "@/client"
 import type { DataTableFeatures } from "@/components/Common/DataTable"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import { getInitials } from "@/utils"
 import { UserActionsMenu } from "./UserActionsMenu"
 
 export type UserTableData = UserPublic & {
@@ -17,7 +19,12 @@ export const columns: ColumnDef<DataTableFeatures, UserTableData>[] = [
     cell: ({ row }) => {
       const fullName = row.original.full_name
       return (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
+          <Avatar className="size-8">
+            <AvatarFallback className="bg-secondary text-xs font-semibold">
+              {getInitials(fullName || row.original.email)}
+            </AvatarFallback>
+          </Avatar>
           <span
             className={cn("font-medium", !fullName && "text-muted-foreground")}
           >
@@ -56,7 +63,7 @@ export const columns: ColumnDef<DataTableFeatures, UserTableData>[] = [
         <span
           className={cn(
             "size-2 rounded-full",
-            row.original.is_active ? "bg-green-500" : "bg-gray-400",
+            row.original.is_active ? "bg-chart-4" : "bg-input",
           )}
         />
         <span className={row.original.is_active ? "" : "text-muted-foreground"}>

@@ -1,15 +1,8 @@
-import { Link as RouterLink } from "@tanstack/react-router"
-import { ChevronsUpDown, LogOut, Settings } from "lucide-react"
+import { Link as RouterLink, useRouterState } from "@tanstack/react-router"
+import { CircleUser, LogOut } from "lucide-react"
 
+import type { UserPublic } from "@/client"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -18,79 +11,54 @@ import {
 } from "@/components/ui/sidebar"
 import useAuth from "@/hooks/useAuth"
 import { getInitials } from "@/utils"
+import { activoClassName } from "./Main"
 
-interface UserInfoProps {
-  fullName?: string
-  email?: string
-}
-
-function UserInfo({ fullName, email }: UserInfoProps) {
-  return (
-    <div className="flex items-center gap-2.5 w-full min-w-0">
-      <Avatar className="size-8">
-        <AvatarFallback className="bg-secondary text-secondary-foreground">
-          {getInitials(fullName || "Usuario")}
-        </AvatarFallback>
-      </Avatar>
-      <div className="flex flex-col items-start min-w-0">
-        <p className="text-sm font-medium truncate w-full">{fullName}</p>
-        <p className="text-xs text-muted-foreground truncate w-full">{email}</p>
-      </div>
-    </div>
-  )
-}
-
-export function User({ user }: { user: any }) {
+// Pie del menú: quién inició sesión y, a la vista, Mi cuenta y Cerrar sesión
+export function User({ user }: { user?: UserPublic | null }) {
   const { logout } = useAuth()
   const { isMobile, setOpenMobile } = useSidebar()
+  const currentPath = useRouterState().location.pathname
 
   if (!user) return null
 
-  const handleMenuClick = () => {
-    if (isMobile) {
-      setOpenMobile(false)
-    }
-  }
-  const handleLogout = async () => {
-    logout()
-  }
+  const nombre = user.full_name || user.email
 
   return (
-    <SidebarMenu>
+    <SidebarMenu className="border-t pt-2">
+      <SidebarMenuItem className="flex items-center gap-2.5 px-2 py-1.5 group-data-[collapsible=icon]:hidden">
+        <Avatar className="size-8">
+          <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
+            {getInitials(nombre)}
+          </AvatarFallback>
+        </Avatar>
+        <div className="flex min-w-0 flex-col">
+          <p className="truncate text-sm font-medium">{nombre}</p>
+          <p className="text-xs text-muted-foreground">
+            {user.is_superuser ? "Administrador" : "Usuario"}
+          </p>
+        </div>
+      </SidebarMenuItem>
       <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton
-              size="lg"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-              data-testid="user-menu"
-            >
-              <UserInfo fullName={user?.full_name} email={user?.email} />
-              <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
-            side={isMobile ? "bottom" : "right"}
-            align="end"
-            sideOffset={4}
+        <SidebarMenuButton
+          tooltip="Mi cuenta"
+          isActive={currentPath === "/settings"}
+          className={activoClassName}
+          asChild
+        >
+          <RouterLink
+            to="/settings"
+            onClick={() => isMobile && setOpenMobile(false)}
           >
-            <DropdownMenuLabel className="p-0 font-normal">
-              <UserInfo fullName={user?.full_name} email={user?.email} />
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <RouterLink to="/settings" onClick={handleMenuClick}>
-              <DropdownMenuItem>
-                <Settings />
-                Ajustes de usuario
-              </DropdownMenuItem>
-            </RouterLink>
-            <DropdownMenuItem onClick={handleLogout}>
-              <LogOut />
-              Cerrar sesión
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <CircleUser />
+            <span>Mi cuenta</span>
+          </RouterLink>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+      <SidebarMenuItem>
+        <SidebarMenuButton tooltip="Cerrar sesión" onClick={() => logout()}>
+          <LogOut />
+          <span>Cerrar sesión</span>
+        </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
   )

@@ -79,8 +79,7 @@ test("Successful log out", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
 
-  await page.getByTestId("user-menu").click()
-  await page.getByRole("menuitem", { name: "Cerrar sesión" }).click()
+  await page.getByRole("button", { name: "Cerrar sesión" }).click()
   await page.waitForURL("/login")
 })
 
@@ -94,8 +93,7 @@ test("Logged-out user cannot access protected routes", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
 
-  await page.getByTestId("user-menu").click()
-  await page.getByRole("menuitem", { name: "Cerrar sesión" }).click()
+  await page.getByRole("button", { name: "Cerrar sesión" }).click()
   await page.waitForURL("/login")
 
   await page.goto("/settings")

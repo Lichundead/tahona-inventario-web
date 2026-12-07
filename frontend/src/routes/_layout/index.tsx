@@ -1,17 +1,17 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  CalendarClock,
-  type LucideIcon,
-  Package,
-  PackageMinus,
-} from "lucide-react"
+import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react"
 import { Suspense } from "react"
 
-import { AlertasService } from "@/client"
-import { AlertasCaducidad, AlertasStock } from "@/components/Dashboard/Alertas"
+import { AlertasService, TransaccionesService } from "@/client"
+import {
+  AlertasCaducidad,
+  AlertasStock,
+  Panel,
+} from "@/components/Dashboard/Alertas"
+import { hoy, limites } from "@/components/Informes/periodo"
+import { categoriasQueryOptions } from "@/components/Productos/ProductoForm"
+import { cantidadConSigno, horaCorta } from "@/components/Transacciones/formato"
 import { productosQueryOptions } from "@/components/Transacciones/TransaccionForm"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -28,43 +28,47 @@ export const Route = createFileRoute("/_layout/")({
   }),
 })
 
-const hoy = new Intl.DateTimeFormat("es", { dateStyle: "full" })
+const fechaLarga = new Intl.DateTimeFormat("es", { dateStyle: "full" })
 
 function Indicador({
   to,
-  Icon,
-  valor,
   etiqueta,
-  tono,
+  valor,
+  detalle,
+  alerta = false,
 }: {
-  to: "/productos" | "/entradas"
-  Icon: LucideIcon
-  valor: number
+  to?: "/productos" | "/entradas" | "/salidas"
   etiqueta: string
-  // Solo se colorea cuando hay algo que atender
-  tono?: "stock" | "caducidad"
+  valor: number
+  detalle: string
+  // Rojo solo cuando hay algo que atender
+  alerta?: boolean
 }) {
-  return (
+  const contenido = (
+    <>
+      <span className="text-sm text-muted-foreground">{etiqueta}</span>
+      <span
+        className={cn(
+          "text-3xl font-semibold tabular-nums",
+          alerta && "text-destructive",
+        )}
+      >
+        {valor}
+      </span>
+      <span className="text-xs text-muted-foreground">{detalle}</span>
+    </>
+  )
+  const clases = "flex flex-col gap-0.5 rounded-xl border bg-card px-4 py-4"
+  return to ? (
     <Link
       to={to}
-      className="rounded-xl border bg-card p-3 transition-colors sm:p-4 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      search={to === "/productos" ? { estado: "bajo" } : {}}
+      className={cn(clases, "transition-colors hover:bg-accent")}
     >
-      <article className="flex items-center gap-4">
-        <span
-          className={cn(
-            "hidden size-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground sm:flex",
-            tono === "stock" && "bg-destructive/10 text-destructive",
-            tono === "caducidad" && "bg-chart-5/15 text-chart-5",
-          )}
-        >
-          <Icon className="size-5" aria-hidden />
-        </span>
-        <div>
-          <p className="text-2xl font-semibold tabular-nums">{valor}</p>
-          <p className="text-xs text-muted-foreground sm:text-sm">{etiqueta}</p>
-        </div>
-      </article>
+      {contenido}
     </Link>
+  ) : (
+    <div className={clases}>{contenido}</div>
   )
 }
 
@@ -76,39 +80,125 @@ function DashboardContent() {
     queryFn: async () => (await AlertasService.readAlertas()).data,
   })
   const { data: productos } = useSuspenseQuery(productosQueryOptions)
+  const { data: categorias } = useSuspenseQuery(categoriasQueryOptions)
+  const { desde, hasta } = limites(hoy())
+  // shortcut: cuenta sobre los 100 movimientos más recientes del día; si un día
+  // pasa de 100, pedir el count de la API por tipo
+  const { data: movimientos } = useSuspenseQuery({
+    queryKey: ["transacciones", "hoy", desde],
+    queryFn: async () =>
+      (
+        await TransaccionesService.readTransacciones({
+          query: { desde, hasta, limit: 100 },
+        })
+      ).data,
+  })
 
   const stock = alertas.data.filter((a) => a.tipo === "stock_minimo")
   const caducidad = alertas.data.filter((a) => a.tipo === "caducidad")
-  // Productos por id, para mostrar el nombre y el stock en cada alerta
+  // Productos y categorías por id, para mostrar nombres en alertas y movimientos
   const porId = new Map(productos.data.map((p) => [p.id, p]))
+  const nombresCategoria = new Map(categorias.data.map((c) => [c.id, c.nombre]))
+
+  const deTipo = (tipo: "entrada" | "salida") => {
+    const lista = movimientos.data.filter((t) => t.tipo === tipo)
+    return {
+      total: lista.length,
+      detalle: lista[0]
+        ? `última a las ${horaCorta(lista[0].fecha)}`
+        : "ninguna todavía",
+    }
+  }
+  const entradas = deTipo("entrada")
+  const salidas = deTipo("salida")
 
   return (
     <>
-      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Indicador
           to="/productos"
-          Icon={Package}
-          valor={productos.count}
-          etiqueta="Productos en catálogo"
+          etiqueta="Bajo el mínimo"
+          valor={stock.length}
+          detalle={`de ${productos.count} productos`}
+          alerta={stock.length > 0}
         />
         <Indicador
-          to="/productos"
-          Icon={PackageMinus}
-          valor={stock.length}
-          etiqueta="Bajo el stock mínimo"
-          tono={stock.length > 0 ? "stock" : undefined}
+          etiqueta="Lotes por vencer"
+          valor={caducidad.length}
+          detalle="con stock, vencen pronto"
         />
         <Indicador
           to="/entradas"
-          Icon={CalendarClock}
-          valor={caducidad.length}
-          etiqueta="Lotes por vencer"
-          tono={caducidad.length > 0 ? "caducidad" : undefined}
+          etiqueta="Entradas hoy"
+          valor={entradas.total}
+          detalle={entradas.detalle}
+        />
+        <Indicador
+          to="/salidas"
+          etiqueta="Salidas hoy"
+          valor={salidas.total}
+          detalle={salidas.detalle}
         />
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <AlertasStock alertas={stock} productos={porId} />
-        <AlertasCaducidad alertas={caducidad} productos={porId} />
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <AlertasStock
+            alertas={stock}
+            productos={porId}
+            categorias={nombresCategoria}
+          />
+        </div>
+        <div className="flex flex-col gap-6">
+          <AlertasCaducidad alertas={caducidad} productos={porId} />
+          <Panel
+            id="titulo-movimientos"
+            titulo="Movimientos de hoy"
+            contador={
+              <Link
+                to="/informes"
+                className="shrink-0 text-sm font-medium underline-offset-4 hover:underline"
+              >
+                Informe del día
+              </Link>
+            }
+            vacio={
+              movimientos.data.length === 0
+                ? "Todavía no hay movimientos hoy."
+                : undefined
+            }
+          >
+            <ul>
+              {movimientos.data.slice(0, 8).map((t) => {
+                const p = porId.get(t.producto_id)
+                return (
+                  <li
+                    key={t.id}
+                    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t px-5 py-2.5"
+                  >
+                    <time
+                      dateTime={t.fecha}
+                      className="text-xs text-muted-foreground tabular-nums"
+                    >
+                      {horaCorta(t.fecha)}
+                    </time>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">
+                        {p?.nombre ?? "Producto no disponible"}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {t.tipo === "entrada" ? "Entrada" : "Salida"}
+                        {t.es_ajuste && " (ajuste)"} · {t.usuario}
+                      </span>
+                    </span>
+                    <span className="text-sm font-semibold tabular-nums whitespace-nowrap">
+                      {cantidadConSigno(t, p?.unidad)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </Panel>
+        </div>
       </div>
     </>
   )
@@ -120,18 +210,21 @@ function Dashboard() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground first-letter:uppercase">
-            {hoy.format(new Date())}
+          <p className="text-muted-foreground">
+            <span className="inline-block first-letter:uppercase">
+              {fechaLarga.format(new Date())}
+            </span>{" "}
+            · Lo que hay que atender hoy en la bodega
           </p>
         </div>
         <div className="flex gap-2">
-          <Button asChild>
+          <Button asChild size="lg">
             <Link to="/entradas">
               <ArrowDownToLine aria-hidden />
               Registrar entrada
             </Link>
           </Button>
-          <Button asChild variant="outline">
+          <Button asChild variant="outline" size="lg">
             <Link to="/salidas">
               <ArrowUpFromLine aria-hidden />
               Registrar salida
@@ -142,12 +235,12 @@ function Dashboard() {
       <Suspense
         fallback={
           <div className="flex flex-col gap-4" aria-busy="true">
-            <div className="grid grid-cols-3 gap-2 sm:gap-4">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-20 rounded-xl" />
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-24 rounded-xl" />
               ))}
             </div>
-            <Skeleton className="h-48 rounded-xl" />
+            <Skeleton className="h-64 rounded-xl" />
           </div>
         }
       >

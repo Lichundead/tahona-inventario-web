@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { FileSpreadsheet, FileText } from "lucide-react"
 import { Suspense, useState } from "react"
 
-import { InformesService } from "@/client"
+import { InformesService, TransaccionesService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
 import { columns } from "@/components/Informes/columns"
 import { exportarExcel, exportarPdf } from "@/components/Informes/exportar"
@@ -39,6 +39,24 @@ export const Route = createFileRoute("/_layout/informes")({
   }),
 })
 
+function Total({
+  etiqueta,
+  valor,
+  detalle,
+}: {
+  etiqueta: string
+  valor: number
+  detalle: string
+}) {
+  return (
+    <div className="flex flex-col gap-0.5 rounded-xl border bg-card px-4 py-4">
+      <span className="text-sm text-muted-foreground">{etiqueta}</span>
+      <span className="text-3xl font-semibold tabular-nums">{valor}</span>
+      <span className="text-xs text-muted-foreground">{detalle}</span>
+    </div>
+  )
+}
+
 function Resumen({ periodo }: { periodo: string }) {
   const { desde, hasta } = limites(periodo)
   const { data: resumen } = useSuspenseQuery({
@@ -46,6 +64,21 @@ function Resumen({ periodo }: { periodo: string }) {
     queryFn: async () =>
       (await InformesService.readResumen({ query: { desde, hasta } })).data,
   })
+  // Cuántos movimientos hubo de cada tipo: solo hace falta el count
+  const contar = (tipo: "entrada" | "salida") => ({
+    queryKey: ["transacciones", "count", tipo, desde, hasta],
+    queryFn: async () =>
+      (
+        await TransaccionesService.readTransacciones({
+          query: { tipo, desde, hasta, limit: 1 },
+        })
+      ).data.count,
+  })
+  const { data: entradas } = useSuspenseQuery(contar("entrada"))
+  const { data: salidas } = useSuspenseQuery(contar("salida"))
+  const conMovimiento = resumen.data.filter(
+    (p) => p.entradas > 0 || p.salidas > 0,
+  ).length
   const { showErrorToast } = useCustomToast()
   const excel = useMutation({
     mutationFn: () => exportarExcel(periodo, resumen.data),
@@ -65,31 +98,45 @@ function Resumen({ periodo }: { periodo: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold first-letter:uppercase">
-          {etiqueta(periodo)}
-        </h2>
-        <div className="flex gap-2">
-          <LoadingButton
-            variant="outline"
-            loading={excel.isPending}
-            onClick={() => excel.mutate()}
-          >
-            {!excel.isPending && <FileSpreadsheet />}
-            Excel
-          </LoadingButton>
-          <LoadingButton
-            variant="outline"
-            loading={pdf.isPending}
-            onClick={() => pdf.mutate()}
-          >
-            {!pdf.isPending && <FileText />}
-            PDF
-          </LoadingButton>
-        </div>
+    <div className="flex flex-col gap-6">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Total etiqueta="Entradas" valor={entradas} detalle="movimientos" />
+        <Total etiqueta="Salidas" valor={salidas} detalle="movimientos" />
+        <Total
+          etiqueta="Productos con movimiento"
+          valor={conMovimiento}
+          detalle={`de ${resumen.data.length} en el catálogo`}
+        />
       </div>
-      <DataTable columns={columns} data={resumen.data} />
+      <section
+        aria-labelledby="titulo-resumen"
+        className="overflow-hidden rounded-xl border bg-card"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+          <h2 id="titulo-resumen" className="text-base font-semibold">
+            Resumen de {etiqueta(periodo)}
+          </h2>
+          <div className="flex gap-2">
+            <LoadingButton
+              variant="outline"
+              loading={excel.isPending}
+              onClick={() => excel.mutate()}
+            >
+              {!excel.isPending && <FileSpreadsheet />}
+              Exportar Excel
+            </LoadingButton>
+            <LoadingButton
+              variant="outline"
+              loading={pdf.isPending}
+              onClick={() => pdf.mutate()}
+            >
+              {!pdf.isPending && <FileText />}
+              Exportar PDF
+            </LoadingButton>
+          </div>
+        </div>
+        <DataTable columns={columns} data={resumen.data} />
+      </section>
     </div>
   )
 }
@@ -105,10 +152,14 @@ function Informes() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Informes</h1>
         <p className="text-muted-foreground">
-          Movimientos e inventario por periodo, exportables a PDF y Excel
+          Cuánto entró y salió de cada producto en un día o un mes
         </p>
       </div>
-      <Tabs value={modo} onValueChange={setModo} className="gap-4">
+      <Tabs
+        value={modo}
+        onValueChange={setModo}
+        className="flex-row flex-wrap items-end gap-4 rounded-xl border bg-card px-5 py-4"
+      >
         <TabsList aria-label="Tipo de resumen">
           <TabsTrigger value="dia">Día</TabsTrigger>
           <TabsTrigger value="mes">Mes</TabsTrigger>
@@ -141,7 +192,7 @@ function Informes() {
         </TabsContent>
       </Tabs>
       {periodo ? (
-        <section aria-label={`Resumen de ${etiqueta(periodo)}`}>
+        <div>
           <Suspense
             fallback={
               <div className="flex flex-col gap-3" aria-busy="true">
@@ -153,7 +204,7 @@ function Informes() {
           >
             <Resumen periodo={periodo} />
           </Suspense>
-        </section>
+        </div>
       ) : (
         <p className="text-muted-foreground">Elige una fecha.</p>
       )}

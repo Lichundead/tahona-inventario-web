@@ -11,7 +11,6 @@ export async function logInUser(page: Page, email: string, password: string) {
 }
 
 export async function logOutUser(page: Page) {
-  await page.getByTestId("user-menu").click()
-  await page.getByRole("menuitem", { name: "Cerrar sesión" }).click()
+  await page.getByRole("button", { name: "Cerrar sesión" }).click()
   await page.goto("/login")
 }

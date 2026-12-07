@@ -1,26 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router"
 
+import { AparienciaOpciones } from "@/components/Common/Appearance"
 import ChangePassword from "@/components/UserSettings/ChangePassword"
 import UserInformation from "@/components/UserSettings/UserInformation"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import useAuth from "@/hooks/useAuth"
-
-const tabsConfig = [
-  { value: "my-profile", title: "Mi perfil", component: UserInformation },
-  { value: "password", title: "Contraseña", component: ChangePassword },
-]
 
 export const Route = createFileRoute("/_layout/settings")({
   component: UserSettings,
   head: () => ({
     meta: [
       {
-        title: "Ajustes - Tahona Inventario",
+        title: "Mi cuenta - Tahona Inventario",
       },
     ],
   }),
 })
 
+// Perfil, contraseña y apariencia a la vista, sin pestañas
 function UserSettings() {
   const { user: currentUser } = useAuth()
 
@@ -31,28 +27,31 @@ function UserSettings() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          Ajustes de usuario
-        </h1>
+        <h1 className="text-2xl font-bold tracking-tight">Mi cuenta</h1>
         <p className="text-muted-foreground">
-          Gestiona tu cuenta y tus preferencias
+          Tus datos, tu contraseña y cómo se ve la app
         </p>
       </div>
 
-      <Tabs defaultValue="my-profile">
-        <TabsList>
-          {tabsConfig.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value}>
-              {tab.title}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        {tabsConfig.map((tab) => (
-          <TabsContent key={tab.value} value={tab.value}>
-            <tab.component />
-          </TabsContent>
-        ))}
-      </Tabs>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <UserInformation />
+        <ChangePassword />
+      </div>
+
+      <section
+        aria-labelledby="titulo-apariencia"
+        className="flex flex-col gap-4 rounded-xl border bg-card p-6"
+      >
+        <div className="grid gap-0.5">
+          <h2 id="titulo-apariencia" className="text-base font-semibold">
+            Apariencia
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Se guarda en este navegador.
+          </p>
+        </div>
+        <AparienciaOpciones />
+      </section>
     </div>
   )
 }

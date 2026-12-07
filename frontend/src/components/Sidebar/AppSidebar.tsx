@@ -1,13 +1,12 @@
 import {
-  CakeSlice,
-  ChefHat,
-  ClipboardList,
-  Croissant,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  FileText,
+  House,
+  Package,
   Users,
-  Wheat,
 } from "lucide-react"
 
-import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
 import {
   Sidebar,
@@ -19,21 +18,19 @@ import useAuth from "@/hooks/useAuth"
 import { type Item, Main } from "./Main"
 import { User } from "./User"
 
-const baseItems: Item[] = [
-  { icon: ChefHat, title: "Dashboard", path: "/" },
-  { icon: Croissant, title: "Productos", path: "/productos" },
-  { icon: Wheat, title: "Entradas", path: "/entradas" },
-  { icon: CakeSlice, title: "Salidas", path: "/salidas" },
-  { icon: ClipboardList, title: "Informes", path: "/informes" },
+// Iconos del README del sistema de diseño Tahona Pastelería
+const items: Item[] = [
+  { icon: House, title: "Dashboard", path: "/" },
+  { icon: Package, title: "Productos", path: "/productos" },
+  { icon: ArrowDownToLine, title: "Entradas", path: "/entradas" },
+  { icon: ArrowUpFromLine, title: "Salidas", path: "/salidas" },
+  { icon: FileText, title: "Informes", path: "/informes" },
 ]
+
+const admin: Item[] = [{ icon: Users, title: "Usuarios", path: "/admin" }]
 
 export function AppSidebar() {
   const { user: currentUser } = useAuth()
-
-  // El superusuario ve además la gestión de usuarios
-  const items = currentUser?.is_superuser
-    ? [...baseItems, { icon: Users, title: "Usuarios", path: "/admin" }]
-    : baseItems
 
   return (
     <Sidebar collapsible="icon">
@@ -42,9 +39,12 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         <Main items={items} />
+        {/* El superusuario ve además la gestión de usuarios */}
+        {currentUser?.is_superuser && (
+          <Main label="Administración" items={admin} />
+        )}
       </SidebarContent>
       <SidebarFooter>
-        <SidebarAppearance />
         <User user={currentUser} />
       </SidebarFooter>
     </Sidebar>

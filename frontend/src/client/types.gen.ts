@@ -433,6 +433,10 @@ export type TransaccionPublic = {
      * Usuario Id
      */
     usuario_id: string;
+    /**
+     * Usuario
+     */
+    usuario?: string | null;
 };
 
 /**
@@ -1240,6 +1244,14 @@ export type transaccionesReadTransaccionesData = {
          * Tipo
          */
         tipo?: TipoTransaccion | null;
+        /**
+         * Desde
+         */
+        desde?: string | null;
+        /**
+         * Hasta
+         */
+        hasta?: string | null;
         /**
          * Skip
          */

@@ -1,9 +1,12 @@
-﻿import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 
-import TransaccionForm from "@/components/Transacciones/TransaccionForm"
+import TransaccionForm, {
+  busquedaMovimiento,
+} from "@/components/Transacciones/TransaccionForm"
 
 export const Route = createFileRoute("/_layout/salidas")({
   component: Salidas,
+  validateSearch: busquedaMovimiento,
   head: () => ({
     meta: [{ title: "Salidas - Tahona Inventario" }],
   }),
@@ -11,15 +14,20 @@ export const Route = createFileRoute("/_layout/salidas")({
 
 // Entradas y Salidas usan el mismo formulario; solo cambia la prop tipo
 function Salidas() {
+  const { producto } = Route.useSearch()
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Salidas</h1>
         <p className="text-muted-foreground">
-          Registra los insumos que salen de la bodega
+          Registra lo que sale de la bodega hacia producción o por merma.
         </p>
       </div>
-      <TransaccionForm tipo="salida" />
+      <TransaccionForm
+        key={producto}
+        tipo="salida"
+        productoInicial={producto}
+      />
     </div>
   )
 }

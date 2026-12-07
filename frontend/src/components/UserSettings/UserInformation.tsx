@@ -81,8 +81,18 @@ const UserInformation = () => {
   }
 
   return (
-    <div className="max-w-md">
-      <h3 className="text-lg font-semibold py-4">Información del usuario</h3>
+    <section
+      aria-labelledby="titulo-perfil"
+      className="flex flex-col gap-5 rounded-xl border bg-card p-6"
+    >
+      <div className="grid gap-0.5">
+        <h2 id="titulo-perfil" className="text-base font-semibold">
+          Mi perfil
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Así te ven los demás en los movimientos que registras.
+        </p>
+      </div>
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
@@ -164,7 +174,7 @@ const UserInformation = () => {
           </div>
         </form>
       </Form>
-    </div>
+    </section>
   )
 }
 

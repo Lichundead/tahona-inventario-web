@@ -5,6 +5,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import AwareDatetime
 from sqlmodel import col, func, select
 
 from app import crud
@@ -16,6 +17,7 @@ from app.models import (
     TransaccionCreate,
     TransaccionesPublic,
     TransaccionPublic,
+    User,
 )
 
 # Sin dependencia común: GET la declara aparte y POST recibe current_user, que ya
@@ -30,30 +32,44 @@ def read_transacciones(
     session: SessionDep,
     producto_id: uuid.UUID | None = None,
     tipo: TipoTransaccion | None = None,
+    desde: AwareDatetime | None = None,
+    hasta: AwareDatetime | None = None,
     skip: Skip = 0,
     limit: Limit = 100,
 ) -> Any:
     """
     Lista las transacciones, la más reciente primero. Se pueden filtrar por
-    producto y por tipo.
+    producto, por tipo y por fecha, en [desde, hasta).
     """
-    count_statement = select(func.count()).select_from(Transaccion)
-    statement = select(Transaccion)
+    filtros: list[Any] = []
     if producto_id:
-        count_statement = count_statement.where(Transaccion.producto_id == producto_id)
-        statement = statement.where(Transaccion.producto_id == producto_id)
-
+        filtros.append(col(Transaccion.producto_id) == producto_id)
     if tipo is not None:
-        count_statement = count_statement.where(Transaccion.tipo == tipo)
-        statement = statement.where(Transaccion.tipo == tipo)
+        filtros.append(col(Transaccion.tipo) == tipo)
+    if desde is not None:
+        filtros.append(col(Transaccion.fecha) >= desde)
+    if hasta is not None:
+        filtros.append(col(Transaccion.fecha) < hasta)
 
-    count = session.exec(count_statement).one()
-    statement = (
-        statement.order_by(col(Transaccion.fecha).desc()).offset(skip).limit(limit)
-    )
-    transacciones = session.exec(statement).all()
+    count = session.exec(
+        select(func.count()).select_from(Transaccion).where(*filtros)
+    ).one()
+    filas = session.exec(
+        select(Transaccion, User)
+        .join(User)
+        .where(*filtros)
+        .order_by(col(Transaccion.fecha).desc())
+        .offset(skip)
+        .limit(limit)
+    ).all()
     return TransaccionesPublic(
-        data=[TransaccionPublic.model_validate(t) for t in transacciones], count=count
+        data=[
+            TransaccionPublic.model_validate(
+                t, update={"usuario": u.full_name or u.email}
+            )
+            for t, u in filas
+        ],
+        count=count,
     )
 
 
@@ -97,7 +113,7 @@ def create_transaccion(
         )
     # El control de stock y el bloqueo contra salidas simultáneas están en crud
     try:
-        return crud.registrar_transaccion(
+        transaccion = crud.registrar_transaccion(
             session=session,
             producto=producto,
             transaccion_in=transaccion_in,
@@ -108,3 +124,6 @@ def create_transaccion(
             status_code=400,
             detail=f"Stock insuficiente: hay {e.disponible} {producto.unidad}",
         )
+    return TransaccionPublic.model_validate(
+        transaccion, update={"usuario": current_user.full_name or current_user.email}
+    )

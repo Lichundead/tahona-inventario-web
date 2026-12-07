@@ -390,7 +390,7 @@ export class TransaccionesService {
      * Read Transacciones
      *
      * Lista las transacciones, la más reciente primero. Se pueden filtrar por
-     * producto y por tipo.
+     * producto, por tipo y por fecha, en [desde, hasta).
      */
     public static readTransacciones<ThrowOnError extends boolean = true>(options?: Options<transaccionesReadTransaccionesData, ThrowOnError>) {
         return (options?.client ?? client).get<transaccionesReadTransaccionesResponses, transaccionesReadTransaccionesErrors, ThrowOnError>({

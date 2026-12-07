@@ -1,8 +1,11 @@
+import { Link } from "@tanstack/react-router"
 import type { ColumnDef } from "@tanstack/react-table"
 
 import type { ProductoPublic } from "@/client"
 import type { DataTableFeatures } from "@/components/Common/DataTable"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { ProductoActionsMenu } from "./ProductoActionsMenu"
 
 // Producto de la API más el nombre de su categoría, que añade la página
@@ -11,7 +14,8 @@ export type ProductoTableData = ProductoPublic & {
 }
 
 // RN-10: la misma regla con que el backend abre la alerta de stock mínimo
-const stockBajo = (p: ProductoPublic) => (p.stock ?? 0) < (p.stock_minimo ?? 0)
+export const stockBajo = (p: ProductoPublic) =>
+  (p.stock ?? 0) < (p.stock_minimo ?? 0)
 
 export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
   {
@@ -30,20 +34,24 @@ export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
   },
   {
     accessorKey: "stock",
-    header: "Stock",
+    header: () => <span className="block text-right">Stock</span>,
     cell: ({ row }) => (
-      <span className="tabular-nums">
-        {row.original.stock ?? 0}{" "}
-        <span className="text-muted-foreground">{row.original.unidad}</span>
+      <span
+        className={cn(
+          "block text-right font-semibold tabular-nums",
+          stockBajo(row.original) && "text-destructive",
+        )}
+      >
+        {row.original.stock ?? 0} {row.original.unidad}
       </span>
     ),
   },
   {
     accessorKey: "stock_minimo",
-    header: "Mínimo",
+    header: () => <span className="block text-right">Mínimo</span>,
     cell: ({ row }) => (
-      <span className="tabular-nums text-muted-foreground">
-        {row.original.stock_minimo ?? 0}
+      <span className="block text-right tabular-nums text-muted-foreground">
+        {row.original.stock_minimo ?? 0} {row.original.unidad}
       </span>
     ),
   },
@@ -58,10 +66,25 @@ export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
       ),
   },
   {
+    accessorKey: "alerta_caducidad",
+    header: "Caducidad",
+    cell: ({ row }) => (
+      <span className="text-muted-foreground">
+        {row.original.alerta_caducidad ? "Avisa" : "—"}
+      </span>
+    ),
+  },
+  {
     id: "actions",
     header: () => <span className="sr-only">Acciones</span>,
     cell: ({ row }) => (
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-1">
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/entradas" search={{ producto: row.original.id }}>
+            Registrar entrada
+            <span className="sr-only"> de {row.original.nombre}</span>
+          </Link>
+        </Button>
         <ProductoActionsMenu producto={row.original} />
       </div>
     ),

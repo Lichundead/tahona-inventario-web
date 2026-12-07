@@ -1,25 +1,41 @@
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import { Plus } from "lucide-react"
-import { Suspense } from "react"
+import { Plus, Search } from "lucide-react"
+import { Suspense, useState } from "react"
+import { z } from "zod"
 
-import { ProductosService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
 import Categorias from "@/components/Productos/Categorias"
-import { columns, type ProductoTableData } from "@/components/Productos/columns"
+import {
+  columns,
+  type ProductoTableData,
+  stockBajo,
+} from "@/components/Productos/columns"
 import ProductoForm, {
   categoriasQueryOptions,
 } from "@/components/Productos/ProductoForm"
+import { productosQueryOptions } from "@/components/Transacciones/TransaccionForm"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import useAuth from "@/hooks/useAuth"
+import { cn } from "@/lib/utils"
 
-// shortcut: carga todo el catálogo en una petición; paginar en el servidor si pasa
-// de unos 1000 productos
-const LIMIT = 1000
+// ?estado=bajo abre la lista filtrada, p. ej. desde el dashboard
+const busqueda = z.object({
+  estado: z.enum(["bajo"]).optional().catch(undefined),
+})
 
 export const Route = createFileRoute("/_layout/productos")({
   component: Productos,
+  validateSearch: busqueda,
   head: () => ({
     meta: [
       {
@@ -29,19 +45,23 @@ export const Route = createFileRoute("/_layout/productos")({
   }),
 })
 
+const TODAS = "todas"
+
 // useSuspenseQuery suspende el componente hasta tener los datos; mientras tanto
 // se ve el esqueleto del <Suspense> de Productos
 function ProductosTableContent() {
-  const { data: productos } = useSuspenseQuery({
-    queryKey: ["productos"],
-    queryFn: async () =>
-      (await ProductosService.readProductos({ query: { limit: LIMIT } })).data,
-  })
+  // shortcut: productosQueryOptions carga todo el catálogo en una petición;
+  // paginar en el servidor si pasa de unos 1000 productos
+  const { data: productos } = useSuspenseQuery(productosQueryOptions)
   const { data: categorias } = useSuspenseQuery(categoriasQueryOptions)
+  const { estado } = Route.useSearch()
+  const [texto, setTexto] = useState("")
+  const [categoria, setCategoria] = useState(TODAS)
+  const [soloBajo, setSoloBajo] = useState(estado === "bajo")
 
   if (productos.data.length === 0) {
     return (
-      <p className="rounded-md border p-8 text-center text-muted-foreground">
+      <p className="rounded-xl border bg-card p-8 text-center text-muted-foreground">
         Todavía no hay productos en el catálogo.
       </p>
     )
@@ -49,12 +69,87 @@ function ProductosTableContent() {
 
   // La API devuelve categoria_id; la tabla muestra el nombre de la categoría
   const nombres = new Map(categorias.data.map((c) => [c.id, c.nombre]))
-  const tableData: ProductoTableData[] = productos.data.map((p) => ({
+  const todos: ProductoTableData[] = productos.data.map((p) => ({
     ...p,
     categoria: nombres.get(p.categoria_id) ?? "",
   }))
+  const bajos = todos.filter(stockBajo).length
+  const buscado = texto.trim().toLocaleLowerCase("es")
+  const filas = todos.filter(
+    (p) =>
+      (!soloBajo || stockBajo(p)) &&
+      (categoria === TODAS || p.categoria_id === categoria) &&
+      p.nombre.toLocaleLowerCase("es").includes(buscado),
+  )
 
-  return <DataTable columns={columns} data={tableData} />
+  const filtros = [
+    { activo: !soloBajo, etiqueta: "Todos", elegir: () => setSoloBajo(false) },
+    {
+      activo: soloBajo,
+      etiqueta: `Stock bajo (${bajos})`,
+      elegir: () => setSoloBajo(true),
+    },
+  ]
+
+  return (
+    <section
+      aria-label="Catálogo"
+      className="overflow-hidden rounded-xl border bg-card"
+    >
+      <div className="flex flex-wrap items-center gap-3 border-b px-5 py-4">
+        <div className="relative w-full max-w-xs">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            type="search"
+            aria-label="Buscar producto"
+            placeholder="Buscar producto"
+            className="pl-9"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+          />
+        </div>
+        <Select value={categoria} onValueChange={setCategoria}>
+          <SelectTrigger aria-label="Categoría" className="w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TODAS}>Todas las categorías</SelectItem>
+            {categorias.data.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.nombre}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <fieldset className="flex gap-0.5 rounded-lg bg-secondary p-0.5">
+          <legend className="sr-only">Filtrar por estado</legend>
+          {filtros.map((f) => (
+            <button
+              key={f.etiqueta}
+              type="button"
+              aria-pressed={f.activo}
+              onClick={f.elegir}
+              className={cn(
+                "h-8 rounded-md px-3 text-sm transition-colors",
+                f.activo
+                  ? "bg-card font-medium shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {f.etiqueta}
+            </button>
+          ))}
+        </fieldset>
+        <span role="status" className="ml-auto text-sm text-muted-foreground">
+          {filas.length} de {todos.length} productos
+        </span>
+      </div>
+      <DataTable columns={columns} data={filas} />
+    </section>
+  )
 }
 
 function Productos() {
@@ -62,7 +157,7 @@ function Productos() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Productos</h1>
           <p className="text-muted-foreground">
