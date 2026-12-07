@@ -9,6 +9,7 @@ import { z } from "zod"
 
 import type { Body_login_login_access_token as AccessToken } from "@/client"
 import { AuthLayout } from "@/components/Common/AuthLayout"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
   Form,
   FormControl,
@@ -21,6 +22,7 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import { extractErrorMessage } from "@/utils"
 
 const formSchema = z.object({
   username: z.email({ message: "Correo electrónico no válido" }),
@@ -72,62 +74,92 @@ function Login() {
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
-          className="flex flex-col gap-6"
+          className="flex flex-col gap-5"
         >
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">Inicia sesión en tu cuenta</h1>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-3xl font-semibold tracking-tight">
+              Inicia sesión
+            </h1>
+            <p className="text-muted-foreground">
+              Con el correo y la contraseña que te dio la administración.
+            </p>
           </div>
 
-          <div className="grid gap-4">
-            <FormField
-              control={form.control}
-              name="username"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Correo electrónico</FormLabel>
-                  <FormControl>
-                    <Input
-                      data-testid="email-input"
-                      placeholder="tu@correo.com"
-                      type="email"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage className="text-xs" />
-                </FormItem>
-              )}
-            />
+          {loginMutation.error && (
+            // En oscuro destructive no llega a 4.5:1 como texto: va de relleno
+            <Alert
+              variant="destructive"
+              className="border-transparent bg-destructive/10 dark:bg-destructive dark:text-destructive-foreground dark:*:data-[slot=alert-description]:text-destructive-foreground"
+            >
+              <AlertDescription>
+                {extractErrorMessage(loginMutation.error)}
+              </AlertDescription>
+            </Alert>
+          )}
 
-            <FormField
-              control={form.control}
-              name="password"
-              render={({ field }) => (
-                <FormItem>
-                  <div className="flex items-center">
-                    <FormLabel>Contraseña</FormLabel>
-                    <RouterLink
-                      to="/recover-password"
-                      className="ml-auto text-sm underline-offset-4 hover:underline"
-                    >
-                      ¿Olvidaste tu contraseña?
-                    </RouterLink>
-                  </div>
-                  <FormControl>
-                    <PasswordInput
-                      data-testid="password-input"
-                      placeholder="Contraseña"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage className="text-xs" />
-                </FormItem>
-              )}
-            />
+          <FormField
+            control={form.control}
+            name="username"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Correo electrónico</FormLabel>
+                <FormControl>
+                  <Input
+                    data-testid="email-input"
+                    placeholder="tu@correo.com"
+                    type="email"
+                    autoComplete="username"
+                    spellCheck={false}
+                    required
+                    className="h-11"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage className="text-xs" />
+              </FormItem>
+            )}
+          />
 
-            <LoadingButton type="submit" loading={loginMutation.isPending}>
-              Iniciar sesión
-            </LoadingButton>
-          </div>
+          <FormField
+            control={form.control}
+            name="password"
+            render={({ field }) => (
+              <FormItem>
+                <div className="flex items-baseline justify-between gap-3">
+                  <FormLabel>Contraseña</FormLabel>
+                  <RouterLink
+                    to="/recover-password"
+                    className="text-sm font-medium underline-offset-4 hover:underline"
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </RouterLink>
+                </div>
+                <FormControl>
+                  <PasswordInput
+                    data-testid="password-input"
+                    autoComplete="current-password"
+                    required
+                    className="h-11"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage className="text-xs" />
+              </FormItem>
+            )}
+          />
+
+          <LoadingButton
+            type="submit"
+            size="lg"
+            className="mt-1 h-11 w-full"
+            loading={loginMutation.isPending}
+          >
+            Iniciar sesión
+          </LoadingButton>
+
+          <p className="text-center text-sm text-muted-foreground">
+            ¿No tienes cuenta? Pídesela a la administración.
+          </p>
         </form>
       </Form>
     </AuthLayout>
