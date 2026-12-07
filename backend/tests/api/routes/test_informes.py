@@ -71,8 +71,11 @@ def test_resumen_cuadra_con_el_stock(
     fila = resumen(client, h, p.id, DIA, DIA + timedelta(days=1))
     assert fila["nombre"] == p.nombre
     assert fila["unidad"] == "bulto"
-    assert (fila["stock_inicial"], fila["entradas"], fila["salidas"]) == (10, 5, 4)
+    # The ajuste comes apart, with its sign, not inside salidas
+    assert (fila["stock_inicial"], fila["entradas"], fila["salidas"]) == (10, 5, 3)
+    assert fila["ajustes"] == -1
     assert fila["stock_final"] == 11
+    assert fila["stock_minimo"] == p.stock_minimo
 
     hasta_hoy = resumen(client, h, p.id, DIA, datetime.now(UTC) + timedelta(minutes=1))
     r = client.get(f"{API}/productos/{p.id}", headers=h)

@@ -322,9 +322,17 @@ export type ResumenProducto = {
      */
     salidas: number;
     /**
+     * Ajustes
+     */
+    ajustes: number;
+    /**
      * Stock Final
      */
     stock_final: number;
+    /**
+     * Stock Minimo
+     */
+    stock_minimo: number;
 };
 
 /**

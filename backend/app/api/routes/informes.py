@@ -26,8 +26,9 @@ def read_resumen(
     session: SessionDep, desde: AwareDatetime, hasta: AwareDatetime
 ) -> Any:
     """
-    Stock at `desde`, entradas and salidas in [desde, hasta), and stock at `hasta`,
-    for every producto.
+    Stock at `desde`, entradas, salidas and ajustes in [desde, hasta), and stock at
+    `hasta`, for every producto. Entradas and salidas leave out the ajustes, which
+    correct a count and come apart with their sign.
     """
     if hasta <= desde:
         raise HTTPException(
@@ -37,6 +38,7 @@ def read_resumen(
     cantidad = col(Transaccion.cantidad)
     tipo = col(Transaccion.tipo)
     en_periodo = fecha >= desde
+    ajuste = col(Transaccion.es_ajuste)
 
     def suma(condicion: Any, valor: Any) -> Any:
         return func.coalesce(func.sum(case((condicion, valor), else_=0)), 0)
@@ -45,12 +47,13 @@ def read_resumen(
         select(
             col(Transaccion.producto_id).label("producto_id"),
             suma(fecha < desde, crud._cantidad_con_signo()).label("inicial"),
-            suma(en_periodo & (tipo == TipoTransaccion.entrada), cantidad).label(
-                "entradas"
-            ),
-            suma(en_periodo & (tipo == TipoTransaccion.salida), cantidad).label(
-                "salidas"
-            ),
+            suma(
+                en_periodo & ~ajuste & (tipo == TipoTransaccion.entrada), cantidad
+            ).label("entradas"),
+            suma(
+                en_periodo & ~ajuste & (tipo == TipoTransaccion.salida), cantidad
+            ).label("salidas"),
+            suma(en_periodo & ajuste, crud._cantidad_con_signo()).label("ajustes"),
         )
         .where(fecha < hasta)
         .group_by(col(Transaccion.producto_id))
@@ -62,6 +65,7 @@ def read_resumen(
             func.coalesce(movimientos.c.inicial, 0),
             func.coalesce(movimientos.c.entradas, 0),
             func.coalesce(movimientos.c.salidas, 0),
+            func.coalesce(movimientos.c.ajustes, 0),
         )
         .outerjoin(movimientos, col(Producto.id) == movimientos.c.producto_id)
         .order_by(col(Producto.nombre))
@@ -74,8 +78,12 @@ def read_resumen(
             stock_inicial=inicial,
             entradas=entradas,
             salidas=salidas,
-            stock_final=inicial + entradas - salidas,
+            ajustes=ajustes,
+            stock_final=inicial + entradas - salidas + ajustes,
+            stock_minimo=producto.stock_minimo,
         )
-        for producto, inicial, entradas, salidas in session.exec(statement).all()
+        for producto, inicial, entradas, salidas, ajustes in session.exec(
+            statement
+        ).all()
     ]
     return ResumenPublic(desde=desde, hasta=hasta, data=data)

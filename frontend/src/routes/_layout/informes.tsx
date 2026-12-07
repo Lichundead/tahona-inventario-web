@@ -1,4 +1,8 @@
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { FileSpreadsheet, FileText } from "lucide-react"
 import { Suspense, useState } from "react"
@@ -6,7 +10,11 @@ import { Suspense, useState } from "react"
 import { InformesService, TransaccionesService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
 import { columns } from "@/components/Informes/columns"
-import { exportarExcel, exportarPdf } from "@/components/Informes/exportar"
+import {
+  exportarExcel,
+  exportarPdf,
+  reunirInforme,
+} from "@/components/Informes/exportar"
 import {
   etiqueta,
   hoy,
@@ -26,6 +34,7 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
 
 export const Route = createFileRoute("/_layout/informes")({
@@ -77,15 +86,25 @@ function Resumen({ periodo }: { periodo: string }) {
   const { data: entradas } = useSuspenseQuery(contar("entrada"))
   const { data: salidas } = useSuspenseQuery(contar("salida"))
   const conMovimiento = resumen.data.filter(
-    (p) => p.entradas > 0 || p.salidas > 0,
+    (p) => p.entradas || p.salidas || p.ajustes,
   ).length
   const { showErrorToast } = useCustomToast()
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  // El informe se arma al pulsar: pide los movimientos del periodo
+  const informe = () =>
+    reunirInforme(
+      periodo,
+      resumen.data,
+      queryClient,
+      user?.full_name || user?.email || "",
+    )
   const excel = useMutation({
-    mutationFn: () => exportarExcel(periodo, resumen.data),
+    mutationFn: async () => exportarExcel(await informe()),
     onError: () => showErrorToast("No se pudo generar el archivo de Excel"),
   })
   const pdf = useMutation({
-    mutationFn: () => exportarPdf(periodo, resumen.data),
+    mutationFn: async () => exportarPdf(await informe()),
     onError: () => showErrorToast("No se pudo generar el PDF"),
   })
 

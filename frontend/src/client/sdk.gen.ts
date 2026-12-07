@@ -457,8 +457,9 @@ export class InformesService {
     /**
      * Read Resumen
      *
-     * Stock at `desde`, entradas and salidas in [desde, hasta), and stock at `hasta`,
-     * for every producto.
+     * Stock at `desde`, entradas, salidas and ajustes in [desde, hasta), and stock at
+     * `hasta`, for every producto. Entradas and salidas leave out the ajustes, which
+     * correct a count and come apart with their sign.
      */
     public static readResumen<ThrowOnError extends boolean = true>(options: Options<informesReadResumenData, ThrowOnError>) {
         return (options.client ?? client).get<informesReadResumenResponses, informesReadResumenErrors, ThrowOnError>({
