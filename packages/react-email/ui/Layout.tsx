@@ -3,8 +3,8 @@ import {
   Column,
   Container,
   Head,
-  Hr,
   Html,
+  Img,
   Preview,
   Row,
   Section,
@@ -13,16 +13,12 @@ import {
 
 type LayoutProps = React.PropsWithChildren & {
   title: string
-  project_name: string
   preview?: string
+  // Por qué le llega el correo a esta persona: va en el pie
+  reason: string
 }
 
-export const Layout = ({
-  project_name,
-  title,
-  preview,
-  children,
-}: LayoutProps) => {
+export const Layout = ({ title, preview, reason, children }: LayoutProps) => {
   return (
     <Html lang="es" dir="ltr">
       <Head>
@@ -32,23 +28,30 @@ export const Layout = ({
       {preview ? <Preview>{preview}</Preview> : null}
       <Body style={bodyStyle}>
         <Container style={containerStyle}>
-          <Row>
-            <Column style={contentStyle}>
-              <Section>
-                <Hr style={brandRuleStyle} />
-                <Text style={brandStyle}>{project_name}</Text>
-              </Section>
-              <Section>{children}</Section>
-              <Hr style={footerRuleStyle} />
-              <Section>
-                <Text style={footerStyle}>
-                  © {new Date().getFullYear()} {project_name}. Todos los
-                  derechos reservados.
-                </Text>
-              </Section>
-            </Column>
-          </Row>
+          <Section style={headerStyle}>
+            <Row>
+              <Column>
+                {/* Va adjunta en el correo (send_email): una URL de la app la bloquea el WAF solo-CO y despierta la réplica */}
+                <Img
+                  src="cid:tahona-logo.png"
+                  alt="Tahona Pastelería"
+                  width="90"
+                  height="44"
+                  style={logoStyle}
+                />
+              </Column>
+              <Column align="right">
+                <Text style={tagStyle}>Inventario de bodega</Text>
+              </Column>
+            </Row>
+          </Section>
+          <Section style={contentStyle}>{children}</Section>
         </Container>
+        <Text style={footerStyle}>
+          Tahona Pastelería · Inventario de bodega
+          <br />
+          {reason}
+        </Text>
       </Body>
     </Html>
   )
@@ -58,54 +61,50 @@ const fontFamily =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif'
 
 const bodyStyle = {
-  backgroundColor: "#f4f7f6",
-  color: "#1e293b",
+  backgroundColor: "#f1ece3",
+  color: "#491a15",
   fontFamily,
   margin: "0",
-  padding: "32px 12px",
+  padding: "48px 12px",
 }
 
 const containerStyle = {
   backgroundColor: "#ffffff",
-  border: "1px solid #dce7e5",
-  borderRadius: "8px",
+  border: "1px solid #e7e0d5",
+  borderRadius: "14px",
   boxSizing: "border-box" as const,
   margin: "0 auto",
   maxWidth: "560px",
   width: "100%",
 }
 
+const headerStyle = {
+  borderBottom: "1px solid #e7e0d5",
+  padding: "24px 36px 20px",
+}
+
+const logoStyle = {
+  display: "block",
+}
+
+const tagStyle = {
+  color: "#75594f",
+  fontSize: "12px",
+  fontWeight: "500",
+  lineHeight: "16px",
+  margin: "0",
+}
+
+// El último bloque del contenido deja 18px abajo: 14 + 18 = los 32 de arriba
 const contentStyle = {
-  padding: "40px 36px 32px",
-}
-
-const brandRuleStyle = {
-  border: "0",
-  borderTop: "3px solid #00897b",
-  margin: "0 0 16px",
-  width: "32px",
-}
-
-const brandStyle = {
-  color: "#334155",
-  fontSize: "13px",
-  fontWeight: "700",
-  letterSpacing: "1px",
-  lineHeight: "20px",
-  margin: "0 0 32px",
-  textTransform: "uppercase" as const,
-}
-
-const footerRuleStyle = {
-  border: "0",
-  borderTop: "1px solid #dce7e5",
-  margin: "36px 0 18px",
-  width: "100%",
+  padding: "32px 36px 14px",
 }
 
 const footerStyle = {
-  color: "#64748b",
+  color: "#75594f",
   fontSize: "12px",
-  lineHeight: "20px",
-  margin: "0",
+  lineHeight: "18px",
+  margin: "20px auto 0",
+  maxWidth: "560px",
+  textAlign: "center" as const,
 }

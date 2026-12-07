@@ -20,12 +20,13 @@ export default function NewAccount({
     <Layout
       title={`${project_name} - Nueva cuenta`}
       preview={`Tu cuenta de ${project_name} está lista`}
-      project_name={project_name}
+      reason="Recibes este correo porque la administración creó una cuenta con esta dirección."
     >
-      <Heading>¡Bienvenido a {project_name}!</Heading>
+      <Heading>Te damos la bienvenida a {project_name}</Heading>
       <Text style={bodyTextStyle}>Hola:</Text>
       <Text style={bodyTextStyle}>
-        Tu cuenta se creó y ya puedes usarla. Tu usuario es:
+        Ya tienes cuenta en {project_name}, donde el equipo registra lo que
+        entra y sale de la bodega. Tu usuario es:
       </Text>
       <Callout>
         <Detail label="Usuario" value={username} />
@@ -49,15 +50,15 @@ export default function NewAccount({
 }
 
 const bodyTextStyle = {
-  color: "#334155",
+  color: "#491a15",
   fontSize: "15px",
-  lineHeight: "26px",
+  lineHeight: "24px",
   margin: "0 0 18px",
 }
 
 const supportingTextStyle = {
-  color: "#64748b",
-  fontSize: "14px",
-  lineHeight: "23px",
-  margin: "0 0 16px",
+  color: "#75594f",
+  fontSize: "13px",
+  lineHeight: "20px",
+  margin: "0 0 18px",
 }

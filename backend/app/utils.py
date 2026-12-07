@@ -18,6 +18,8 @@ from app.models import User
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+EMAIL_LOGO = Path(__file__).parent / "email-assets" / "tahona-logo.png"
+
 
 @dataclass
 class EmailData:
@@ -46,6 +48,13 @@ def send_email(
         subject=subject,
         html=html_content,
         mail_from=(settings.EMAILS_FROM_NAME, settings.EMAILS_FROM_EMAIL),
+    )
+    # Las plantillas lo piden como cid:tahona-logo.png. Va adjunto porque, si
+    # Gmail lo bajara de la app, el WAF (solo CO) lo bloquearía y la réplica despertaría
+    message.attach(
+        data=EMAIL_LOGO.read_bytes(),
+        filename=EMAIL_LOGO.name,
+        content_disposition="inline",
     )
     smtp_options = {"host": settings.SMTP_HOST, "port": settings.SMTP_PORT}
     if settings.SMTP_TLS:

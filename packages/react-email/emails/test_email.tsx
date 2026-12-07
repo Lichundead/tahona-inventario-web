@@ -16,7 +16,7 @@ export default function TestEmail({
     <Layout
       title={`${project_name} - Correo de prueba`}
       preview={`El envío de correos de ${project_name} funciona`}
-      project_name={project_name}
+      reason="Lo envió un administrador desde la app para comprobar el servidor de correo."
     >
       <Heading>Correo de prueba</Heading>
       <Text style={bodyTextStyle}>Hola:</Text>
@@ -35,15 +35,15 @@ export default function TestEmail({
 }
 
 const bodyTextStyle = {
-  color: "#334155",
+  color: "#491a15",
   fontSize: "15px",
-  lineHeight: "26px",
+  lineHeight: "24px",
   margin: "0 0 18px",
 }
 
 const supportingTextStyle = {
-  color: "#64748b",
-  fontSize: "14px",
-  lineHeight: "23px",
-  margin: "0 0 16px",
+  color: "#75594f",
+  fontSize: "13px",
+  lineHeight: "20px",
+  margin: "0 0 18px",
 }
