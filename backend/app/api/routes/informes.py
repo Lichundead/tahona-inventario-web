@@ -43,8 +43,9 @@ def read_resumen(
     def suma(condicion: Any, valor: Any) -> Any:
         return func.coalesce(func.sum(case((condicion, valor), else_=0)), 0)
 
+    # SQLModel tipa select() hasta 4 columnas; con 5 funciona igual
     movimientos = (
-        select(
+        select(  # type: ignore[call-overload]  # ty: ignore[no-matching-overload]
             col(Transaccion.producto_id).label("producto_id"),
             suma(fecha < desde, crud._cantidad_con_signo()).label("inicial"),
             suma(
@@ -60,7 +61,7 @@ def read_resumen(
         .subquery()
     )
     statement = (
-        select(
+        select(  # type: ignore[call-overload]  # ty: ignore[no-matching-overload]
             Producto,
             func.coalesce(movimientos.c.inicial, 0),
             func.coalesce(movimientos.c.entradas, 0),

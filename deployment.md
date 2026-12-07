@@ -10,7 +10,7 @@ La aplicación se despliega gratis con tres servicios:
 
 > **Peligro: las pruebas borran la base de datos.** `pytest` vacía todas las tablas al
 > terminar y `scripts/test.sh` borra el volumen de Docker. Nunca pongas el `DATABASE_URL`
-> de Neon en un `.env` local ni lances las pruebas contra él.
+> de Neon en la configuración `dev` de Doppler ni lances las pruebas contra él.
 
 ## Límites del plan gratuito
 
@@ -33,11 +33,11 @@ La aplicación se despliega gratis con tres servicios:
    - `PROJECT_NAME`: `Tahona Inventario`
    - `FIRST_SUPERUSER`: el correo del primer superusuario
    - `FRONTEND_HOST`: la URL pública de la app, por ejemplo `https://tahona-inventario.fastapicloud.dev`
-   - Opcional: `SENTRY_DSN` para recibir los errores (recomendado: los logs solo duran 1 día), `DIAS_AVISO_CADUCIDAD`, y las variables del correo (ver [Correo con Gmail](#correo-con-gmail-opcional)).
+   - Opcional: `SENTRY_DSN` para recibir los errores (recomendado: los logs solo duran 1 día), `DIAS_AVISO_CADUCIDAD`, y las variables del correo (ver [Correo](#correo-opcional)).
 4. Añade como **secretos**:
    - `SECRET_KEY`
    - `FIRST_SUPERUSER_PASSWORD`
-   - Opcional: `SMTP_PASSWORD` (la contraseña de aplicación de Gmail)
+   - Opcional: `SMTP_PASSWORD` (la contraseña del servidor de correo)
 
    Genera valores seguros con:
 
@@ -74,35 +74,27 @@ Si tienes `gh` instalado, guarda los dos secretos solo; si no, los imprime para 
 > GitHub no deja leer un secreto después de guardarlo, y sin esa contraseña las copias
 > no se pueden abrir.
 
-## Correo con Gmail (opcional)
+## Correo (opcional)
 
 La app envía dos correos: el enlace de **¿Olvidaste tu contraseña?** y la bienvenida al crear un usuario (con el usuario y el enlace, nunca la contraseña).
 
 Sin correo configurado la app funciona igual: la bienvenida no se envía y **¿Olvidaste tu contraseña?** responde que hay que pedir a la administración que cambie la contraseña.
 
-Se envía con una cuenta `@gmail.com` normal, gratis y con unos 500 correos al día. Si se pasa el límite, Gmail deja de enviar unas 24 horas; no cobra nada. Usa una cuenta dedicada a la app, no una personal.
+Sirve el servidor SMTP que prefieras: el del proveedor de correo del dominio (Zoho, Google Workspace), una cuenta de Gmail o un servicio de envío. Usa una cuenta dedicada a la app, no una personal. En FastAPI Cloud, añade estas variables de entorno:
 
-1. En la cuenta de Google, activa la **verificación en dos pasos**.
-2. En https://myaccount.google.com/apppasswords crea una **contraseña de aplicación** (16 letras). Comprueba arriba a la derecha que estás en la cuenta correcta: cada contraseña de aplicación solo funciona con la cuenta que la creó.
-3. En FastAPI Cloud, añade estas variables de entorno:
+| Variable | Valor |
+|---|---|
+| `SMTP_HOST` | El servidor, por ejemplo `smtp.zoho.com` o `smtp.gmail.com` |
+| `SMTP_PORT` | `587` en casi todos los servidores. `465` también funciona, con los cambios de abajo |
+| `SMTP_USER` | El usuario con el que se inicia sesión en el servidor, casi siempre la dirección de correo |
+| `EMAILS_FROM_EMAIL` | La dirección que ven los usuarios como remitente. Muchos servidores solo aceptan la misma de `SMTP_USER` y cambian o rechazan cualquier otra |
+| `EMAILS_FROM_NAME` | Opcional: el nombre que ven los usuarios (por defecto, `PROJECT_NAME`) |
 
-   | Variable | Valor |
-   |---|---|
-   | `SMTP_HOST` | `smtp.gmail.com` |
-   | `SMTP_PORT` | `587` |
-   | `SMTP_USER` | La cuenta, por ejemplo `tahona.app@gmail.com` |
-   | `EMAILS_FROM_EMAIL` | **La misma** dirección que `SMTP_USER` |
-   | `EMAILS_FROM_NAME` | Opcional: el nombre que ven los usuarios (por defecto, `PROJECT_NAME`) |
+Y como **secreto**, `SMTP_PASSWORD`. Si la cuenta tiene verificación en dos pasos, el proveedor suele pedir una contraseña de aplicación en lugar de la normal.
 
-   Y como **secreto**, `SMTP_PASSWORD`: la contraseña de aplicación, sin espacios.
+`SMTP_TLS` vale `True` por defecto, que es lo que pide el puerto 587. Para el puerto 465 pon `SMTP_TLS` en `False` y `SMTP_SSL` en `True`.
 
-`SMTP_TLS` ya vale `True` por defecto, que es lo que pide el puerto 587.
-
-Problemas habituales:
-
-- **Gmail cierra la conexión al iniciar sesión** (`Connection unexpectedly closed`): la contraseña de aplicación es de otra cuenta, se revocó, o la cuenta no tiene Gmail (por ejemplo, una cuenta de Google creada con un correo de otro dominio). Crea otra contraseña desde la cuenta `@gmail.com`. No insistas con la misma: tras varios intentos fallidos Google bloquea el acceso un rato.
-- **El remitente no es el que pusiste:** Gmail solo envía desde la cuenta con la que inicia sesión y cambia cualquier otro remitente por esa.
-- **Google revoca las contraseñas de aplicación** cuando cambias la contraseña de la cuenta. Después hay que crear otra y actualizar `SMTP_PASSWORD`.
+Con Gmail hay que crear la contraseña de aplicación en https://myaccount.google.com/apppasswords, desde la misma cuenta `@gmail.com` que envía. Una cuenta normal envía unos 500 correos al día; si se pasa, Gmail deja de enviar unas 24 horas. Google revoca las contraseñas de aplicación cuando cambias la contraseña de la cuenta, y después hay que crear otra y actualizar `SMTP_PASSWORD`.
 
 Para comprobarlo después de desplegar, entra como superusuario en `https://<tu-app>/docs` y usa `POST /api/v1/utils/test-email/` con tu correo.
 
@@ -123,15 +115,17 @@ También se puede lanzar a mano desde **Actions → Deploy → Run workflow**.
 2. `https://<tu-app>/` muestra la pantalla de login. Si sale un 404, el frontend no se subió: revisa `.fastapicloudignore` y el log del paso **Deploy to FastAPI Cloud**.
 3. Entra con el superusuario y registra un movimiento de prueba.
 
+Si la consola del navegador muestra `Executing inline script violates the following Content Security Policy directive 'default-src 'self''`, el script bloqueado no viene de la app: el frontend no tiene scripts inline. Si el dominio pasa por Cloudflare, lo más probable es que lo inserte Cloudflare (la detección de bots con JavaScript, Rocket Loader o Email Obfuscation); si no, una extensión del navegador. Abre la app en una ventana privada sin extensiones y busca en el HTML de la respuesta un `<script>` que no esté en `backend/app/frontend/index.html`. Si es de Cloudflare, desactiva esa función en su panel. No añadas a la CSP el hash que propone el navegador: deja de servir en cuanto cambie el contenido del script.
+
 ## Volver a la versión anterior
 
 FastAPI Cloud aún no tiene botón de rollback. Revierte el commit en `main` (`git revert <commit>` en un PR) y el workflow despliega la versión anterior.
 
-Si ese despliegue traía una migración, el código anterior puede no funcionar con la base de datos nueva. Deshaz la migración desde tu máquina, con el `DATABASE_URL` de Neon solo en esa terminal:
+Si ese despliegue traía una migración, el código anterior puede no funcionar con la base de datos nueva. Deshaz la migración desde tu máquina, con el `DATABASE_URL` de Neon solo en ese comando. `--preserve-env` hace que Doppler use ese valor en lugar del de `dev`:
 
 ```bash
 cd backend
-DATABASE_URL='postgresql://...' uv run alembic downgrade -1
+DATABASE_URL='postgresql://...' doppler run --preserve-env=DATABASE_URL -- uv run alembic downgrade -1
 ```
 
 ## Copias de seguridad

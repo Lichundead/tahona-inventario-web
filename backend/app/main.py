@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
+from app.api.routes.productos import MAX_PLANTILLA
 from app.core.config import settings
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
@@ -90,12 +91,39 @@ def robots() -> PlainTextResponse:
     return PlainTextResponse("User-agent: *\nDisallow: /\n")
 
 
+CARGA_INICIAL = f"{settings.API_V1_STR}/productos/carga-inicial"
+
+
+@app.middleware("http")
+async def limitar_plantilla(request: Request, call_next: Any) -> Response:
+    # FastAPI lee todo el multipart antes de llamar a la ruta (y antes del login):
+    # el tope de la ruta llega tarde. Se corta aquí por Content-Length, con margen
+    # para las cabeceras del multipart.
+    # shortcut: una subida chunked sin Content-Length pasa y la frena la ruta; si
+    # aparecen, limitar el cuerpo mientras se lee
+    largo = request.headers.get("content-length", "")
+    if (
+        request.url.path == CARGA_INICIAL
+        and largo.isdigit()
+        and int(largo) > MAX_PLANTILLA + 64 * 1024
+    ):
+        return JSONResponse(
+            status_code=413, content={"detail": "El archivo pasa de 5 MB"}
+        )
+    response: Response = await call_next(request)
+    return response
+
+
 # El frontend solo carga recursos propios. Los estilos inline son de Radix y
 # sonner, que los ponen desde JS.
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
     "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 )
+
+
+# Lo que viene de frontend/public/ no lleva hash en el nombre
+SIN_HASH = ("/assets/images/", "/assets/plantilla_carga_inicial.xlsx")
 
 
 @app.middleware("http")
@@ -110,13 +138,14 @@ async def security_headers(request: Request, call_next: Any) -> Response:
     if not request.url.path.startswith(("/docs", "/redoc")):
         response.headers["Content-Security-Policy"] = CSP
     # Vite pone un hash en el nombre de /assets/*: el navegador no tiene que
-    # revalidarlos. /assets/images/ viene de public/ sin hash. Un hash viejo cae
-    # en 404 o en el fallback a index.html (200, text/html), y esos no se cachean
+    # revalidarlos. Lo de SIN_HASH sí, o el navegador guardaría un año una
+    # plantilla vieja. Un hash viejo cae en 404 o en el fallback a index.html
+    # (200, text/html), y esos no se cachean
     path = request.url.path
     if (
         response.status_code in (200, 304)
         and path.startswith("/assets/")
-        and not path.startswith("/assets/images/")
+        and not path.startswith(SIN_HASH)
         and not response.headers.get("content-type", "").startswith("text/html")
     ):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"

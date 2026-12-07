@@ -152,6 +152,16 @@ class ProductosPublic(SQLModel):
     count: int
 
 
+# Resultado de la carga inicial desde la plantilla de Excel. Si hay errores no
+# se guarda nada
+class CargaInicialResumen(SQLModel):
+    categorias_nuevas: int = 0
+    productos: int = 0
+    lotes: int = 0
+    errores: list[str] = []
+    guardado: bool = False
+
+
 # Transacción: una entrada o una salida de stock. RN-06: nunca se edita ni se
 # borra. Para corregir un error se registra otra transacción con es_ajuste=True,
 # que solo puede hacer el superusuario (CU-10).

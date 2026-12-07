@@ -81,6 +81,42 @@ export type Body_login_login_access_token = {
 };
 
 /**
+ * Body_productos-cargar_plantilla
+ */
+export type Body_productos_cargar_plantilla = {
+    /**
+     * Archivo
+     */
+    archivo: Blob | File;
+};
+
+/**
+ * CargaInicialResumen
+ */
+export type CargaInicialResumen = {
+    /**
+     * Categorias Nuevas
+     */
+    categorias_nuevas?: number;
+    /**
+     * Productos
+     */
+    productos?: number;
+    /**
+     * Lotes
+     */
+    lotes?: number;
+    /**
+     * Errores
+     */
+    errores?: Array<string>;
+    /**
+     * Guardado
+     */
+    guardado?: boolean;
+};
+
+/**
  * CategoriaCreate
  */
 export type CategoriaCreate = {
@@ -1149,6 +1185,36 @@ export type productosCreateProductoResponses = {
 };
 
 export type productosCreateProductoResponse = productosCreateProductoResponses[keyof productosCreateProductoResponses];
+
+export type productosCargarPlantillaData = {
+    body: Body_productos_cargar_plantilla;
+    path?: never;
+    query?: {
+        /**
+         * Confirmar
+         */
+        confirmar?: boolean;
+    };
+    url: '/api/v1/productos/carga-inicial';
+};
+
+export type productosCargarPlantillaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productosCargarPlantillaError = productosCargarPlantillaErrors[keyof productosCargarPlantillaErrors];
+
+export type productosCargarPlantillaResponses = {
+    /**
+     * Successful Response
+     */
+    200: CargaInicialResumen;
+};
+
+export type productosCargarPlantillaResponse = productosCargarPlantillaResponses[keyof productosCargarPlantillaResponses];
 
 export type productosDeleteProductoData = {
     body?: never;

@@ -1,136 +1,111 @@
-# FastAPI Project - Development
+# Desarrollo
 
-## Local Development
+Detalles técnicos que no hacen falta para arrancar el proyecto. La puesta en marcha está en el [README](README.md) y el despliegue en [deployment.md](deployment.md).
 
-For local development, run PostgreSQL and Mailpit with Docker Compose, and run the FastAPI and Vite development servers locally.
+## Secretos y configuración
 
-Start the supporting services:
+Los secretos de desarrollo están en Doppler, en el proyecto `tahona-inventario`, configuración `dev`. La carpeta principal no tiene `.env`: el backend lee la configuración de las variables de entorno que pone `doppler run --`. Por eso necesitan `doppler run --` todos los comandos que cargan la configuración del backend (servidor, Alembic, pytest, `prestart.sh`, `generate-client.sh`) y cualquier `docker compose`, aunque solo arranque `db`. Compose revisa el archivo completo y el servicio `backend` exige `POSTGRES_PASSWORD`, `SECRET_KEY` y otras variables. Los comandos de `uv sync` y `bun` no lo necesitan.
 
-```bash
-docker compose up -d db mailpit
-```
-
-Then, from the `backend` directory, install the dependencies and prepare the database:
+Doppler pisa las variables que ya tengas en la terminal. Para cambiar una sola sin tocar `dev`, pásala con `--preserve-env`:
 
 ```bash
-uv sync
-uv run bash scripts/prestart.sh
+DATABASE_URL=postgresql://postgres:x@localhost:5433/app doppler run --preserve-env=DATABASE_URL -- uv run pytest
 ```
 
-Start the FastAPI development server:
+La configuración `dev` es compartida: lo que cambies con `doppler secrets set` le llega a todo el equipo. Los secretos de producción no están en Doppler; se configuran en FastAPI Cloud y GitHub como explica [deployment.md](deployment.md). No pongas el `DATABASE_URL` de Neon en `dev`.
+
+El frontend sí usa un archivo, `frontend/.env`, copiado de `frontend/.env.example`. Tiene `VITE_API_URL`, la API que usa el servidor de Vite, y `MAILPIT_HOST`, que usan las pruebas de Playwright para leer los correos. El frontend compilado no necesita `VITE_API_URL`, porque usa el mismo dominio que FastAPI.
+
+## Todo en Docker Compose
+
+Para correr el backend y el frontend compilado dentro de Docker:
 
 ```bash
-uv run fastapi dev
+doppler run -- docker compose run --rm backend bash scripts/prestart.sh
+doppler run -- docker compose watch
 ```
 
-In another terminal, from the project root, install the frontend dependencies and start the Vite development server:
+Antes, apaga el `fastapi dev` local: los dos usan el puerto 8000. La primera vez tarda un minuto en arrancar todo; `docker compose logs backend` muestra cómo va.
+
+| Qué | Dirección |
+| --- | --- |
+| Aplicación (frontend y API servidos por FastAPI) | http://localhost:8000 |
+| Documentación de la API | http://localhost:8000/docs |
+| Adminer, para ver la base de datos | http://localhost:8080 |
+| Traefik, para ver las rutas del proxy | http://localhost:8090 |
+| Mailpit | http://localhost:8025 |
+
+`compose.yml` tiene la configuración común. `compose.override.yml` añade lo de desarrollo local (puertos, sincronización del código, recarga del backend, Mailpit y Playwright); Compose lo aplica solo. Dentro de Docker, el backend se conecta a la base de datos por el nombre del servicio, `db`, en lugar de `localhost`.
+
+Para abrir una terminal en el contenedor del backend: `doppler run -- docker compose exec backend bash`.
+
+## Frontend servido por FastAPI
+
+Sin Docker, desde `frontend/`, `bun run build` compila el frontend en `backend/app/frontend`, y FastAPI lo sirve en http://localhost:8000. Hay que volver a compilar después de cada cambio en el frontend.
+
+## Migraciones
+
+Alembic toma los modelos de `backend/app/models.py`. Después de cambiar un modelo, desde `backend/`:
 
 ```bash
-bun install
-bun run dev
+doppler run -- uv run alembic revision --autogenerate -m "describe el cambio"
+doppler run -- uv run alembic upgrade head
 ```
 
-Now you can open these URLs:
+Revisa el archivo que se crea en `backend/app/alembic/versions/` y súbelo con el resto del cambio. `prestart.sh` también ejecuta `alembic upgrade head`.
 
-Frontend development server: <http://localhost:5173>
+## Pruebas del backend
 
-Backend API: <http://localhost:8000>
+`backend/scripts/test.sh` corre pytest con cobertura y deja el informe en `backend/htmlcov/index.html`. Las pruebas vacían la base de datos a la que apunten (ver el aviso del README).
 
-Automatic interactive API documentation with Swagger UI: <http://localhost:8000/docs>
-
-Mailpit: <http://localhost:8025>
-
-The frontend development server uses the backend at `http://localhost:8000`, as configured in `frontend/.env`.
-
-### Frontend Served by FastAPI
-
-Build the frontend from the `frontend` directory:
+Con el stack de Docker arrancado, también se pueden correr dentro del contenedor. Los argumentos se pasan a pytest; `-x` para en el primer error:
 
 ```bash
-bun run build
+doppler run -- docker compose exec backend bash scripts/tests-start.sh -x
 ```
 
-The build is written to `backend/app/frontend` and served by FastAPI at <http://localhost:8000>. Rebuild the frontend after making frontend changes.
+`scripts/test.sh`, en la carpeta principal, construye el stack, corre las pruebas dentro y al final ejecuta `docker compose down -v`, que borra el volumen de la base de datos local con todos sus datos.
 
-## Full Stack with Docker Compose
+## Carga inicial desde Excel
 
-To run the backend and built frontend in Docker Compose:
+`POST /api/v1/productos/carga-inicial` lee la plantilla `frontend/public/assets/plantilla_carga_inicial.xlsx`, con las hojas «Productos» y «Stock inicial». Con `confirmar=false` solo revisa el archivo: devuelve cuántas categorías, productos y lotes crearía, o los errores de cada fila. Con `confirmar=true`, si no hay errores, lo guarda en una sola transacción. Solo la puede usar el superusuario. La lógica está en `backend/app/carga_inicial.py`; si cambias las columnas de la plantilla, cambia ese archivo y sus pruebas en el mismo PR.
+
+Un `.xlsx` es un zip, así que 5 MB comprimidos pueden ser cientos de MB de datos. Además, openpyxl recorre una hoja entera al abrirla si el archivo no declara su tamaño. Para que un archivo así no ocupe el servidor hay tres límites:
+
+| Límite | Dónde está | Respuesta |
+| --- | --- | --- |
+| 5 MB de archivo | `MAX_PLANTILLA`, en `backend/app/api/routes/productos.py` | 413 |
+| 20 MB descomprimido | `MAX_XML`, en `carga_inicial.py` | Error «El archivo tiene demasiados datos» |
+| 5000 filas por hoja | `MAX_FILAS`, en `carga_inicial.py` | Error con el nombre de la hoja |
+
+FastAPI lee el cuerpo completo antes de llamar a la ruta, y antes de comprobar el login. Por eso `limitar_plantilla`, en `backend/app/main.py`, rechaza la petición con un 413 si la cabecera `Content-Length` pasa de 5 MB más 64 KB de margen para el multipart. Una subida sin `Content-Length` llega a la ruta, que deja de leer al pasar los 5 MB. La plantilla vacía ocupa unos 2 MB descomprimida.
+
+Los archivos de `/assets/` se guardan un año en la caché del navegador, porque Vite pone un hash en su nombre y cada versión tiene un nombre distinto. Lo que viene de `frontend/public/` no lleva hash y está en `SIN_HASH`, en `backend/app/main.py`, para que el navegador descargue la plantilla nueva cuando cambie. Si añades un archivo a `frontend/public/assets/`, añádelo también a `SIN_HASH`.
+
+## Cliente del frontend
+
+`frontend/src/client/` se genera a partir del OpenAPI del backend. Después de cambiar rutas o esquemas, desde la carpeta principal:
 
 ```bash
-docker compose run --rm backend bash scripts/prestart.sh
-docker compose watch
+doppler run -- bash scripts/generate-client.sh
 ```
 
-Now you can open these URLs:
+Sube los cambios del cliente en el mismo PR.
 
-Application, with the frontend and API served by FastAPI: <http://localhost:8000>
+## Plantillas de correo
 
-Automatic interactive API documentation with Swagger UI: <http://localhost:8000/docs>
+Los correos se escriben con [React Email](https://react.email) en `packages/react-email/`: `emails/` tiene un componente por correo y `ui/` los componentes compartidos. El HTML que envía la aplicación está en `backend/app/email-templates/` y se genera desde esos componentes, así que no se edita a mano.
 
-Adminer, database web administration: <http://localhost:8080>
+Para ver los correos mientras los editas: `bun run email:dev`. Al terminar, regenera las plantillas con `bun run email:export`.
 
-Traefik UI, to see how the routes are being handled by the proxy: <http://localhost:8090>
+Los valores que pone el backend se declaran como variables de Jinja en las props del componente, por ejemplo `username = "{{ username }}"`. El contexto de cada correo se arma en las funciones `generate_*_email()` de `backend/app/utils.py`, así que una variable nueva también hay que añadirla ahí.
 
-Mailpit: <http://localhost:8025>
+## Revisión antes de cada commit
 
-Stop a locally running FastAPI server before starting the Compose backend because both use port `8000`.
-
-**Note**: The first time you start the stack, it might take a minute for all the services to be ready. To monitor it, use `docker compose logs`, or `docker compose logs backend` for the backend service.
-
-## Mailpit
-
-[Mailpit](https://mailpit.axllent.org) captures emails sent during local development instead of delivering them. The local backend connects to it at `localhost:1025`, and the Compose backend connects to the `mailpit` service. Captured emails are available at <http://localhost:8025>.
-
-## Docker Compose Files and Environment Variables
-
-The main `compose.yml` file contains the configuration shared by the whole stack. Docker Compose loads it automatically.
-
-The `compose.override.yml` file adds local development settings, such as mounting the source code as a volume. Docker Compose also loads it automatically and applies it on top of `compose.yml`.
-
-The backend reads local settings from the `.env` file. Docker Compose also uses it for variable interpolation and passes the settings each container needs.
-
-After changing variables, make sure you restart the stack:
-
-```bash
-docker compose watch
-```
-
-## The `.env` File
-
-The `.env` file (copy it from `.env.example`; it is not tracked) contains local development defaults, passwords, and other configuration. Its hostnames use `localhost` for processes running on your machine. Docker Compose overrides hostnames such as the database and SMTP server with their Compose service names.
-
-Do not store deployment secrets in `.env`. Configure them as described in the [FastAPI Cloud deployment guide](./deployment.md).
-
-## Pre-commit Hooks and Code Linting
-
-The project uses [prek](https://prek.j178.dev/), a modern alternative to [pre-commit](https://pre-commit.com/), for code linting and formatting.
-
-You can find a file `.pre-commit-config.yaml` with configurations at the root of the project.
-
-### Install `prek` to Run Automatically
-
-`prek` is already part of the dependencies of the project.
-
-From the project root, install the Git hook so that `prek` runs automatically before each commit:
+[prek](https://prek.j178.dev/) revisa y formatea el código antes de cada commit, con la configuración de `.pre-commit-config.yaml`. Para instalarlo, desde la carpeta principal:
 
 ```bash
 uv run prek install -f
 ```
 
-The `-f` flag forces the installation, in case there was already a `pre-commit` hook previously installed.
-
-Now whenever you try to commit, for example with:
-
-```bash
-git commit
-```
-
-`prek` will check and format the code you are about to commit. If it modifies any files, add those files to Git again before committing.
-
-### Run `prek` Manually
-
-You can also run `prek` manually on all files from the project root:
-
-```bash
-uv run prek run --all-files
-```
+Si prek cambia algún archivo, vuelve a añadirlo con `git add` y repite el commit. Para revisar todo el proyecto sin hacer commit: `uv run prek run --all-files`.

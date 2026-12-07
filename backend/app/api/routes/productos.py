@@ -3,11 +3,12 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from sqlmodel import Session, col, func, select
 
-from app import crud
+from app import carga_inicial, crud
 from app.api.deps import (
+    CurrentUser,
     Limit,
     SessionDep,
     Skip,
@@ -15,6 +16,7 @@ from app.api.deps import (
     get_current_user,
 )
 from app.models import (
+    CargaInicialResumen,
     Categoria,
     Message,
     Producto,
@@ -31,6 +33,10 @@ router = APIRouter(
     tags=["productos"],
     dependencies=[Depends(get_current_user)],
 )
+
+
+# La plantilla vacía pesa ~150 KB
+MAX_PLANTILLA = 5 * 1024 * 1024
 
 
 # Convierte un Producto de la base de datos en la respuesta de la API, con su stock
@@ -67,6 +73,33 @@ def read_productos(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> A
         for producto, s in session.exec(statement).all()
     ]
     return ProductosPublic(data=data, count=count)
+
+
+@router.post(
+    "/carga-inicial",
+    dependencies=[Depends(get_current_active_superuser)],
+    response_model=CargaInicialResumen,
+)
+def cargar_plantilla(
+    session: SessionDep,
+    current_user: CurrentUser,
+    archivo: UploadFile,
+    confirmar: bool = False,
+) -> Any:
+    """
+    Carga productos y su stock inicial desde la plantilla de Excel. Con
+    confirmar=false solo revisa el archivo; con confirmar=true lo guarda, todo o
+    nada, si no hay errores.
+    """
+    contenido = archivo.file.read(MAX_PLANTILLA + 1)
+    if len(contenido) > MAX_PLANTILLA:
+        raise HTTPException(status_code=413, detail="El archivo pasa de 5 MB")
+    return carga_inicial.cargar(
+        session=session,
+        contenido=contenido,
+        usuario_id=current_user.id,
+        confirmar=confirmar,
+    )
 
 
 @router.get("/{id}", response_model=ProductoPublic)

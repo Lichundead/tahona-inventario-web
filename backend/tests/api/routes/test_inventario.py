@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.core.config import settings
+from app.models import Categoria, Producto
 from tests.utils.inventario import create_random_categoria, create_random_producto
 from tests.utils.utils import random_lower_string
 
@@ -185,6 +186,22 @@ def test_usuario_normal_no_gestiona_catalogo(
         json={"nombre": random_lower_string()},
     )
     assert r.status_code == 403
+
+    # Editar y borrar también, aunque se llame a la URL directamente. La
+    # categoría no tiene productos: si el 403 fallara, el borrado sí pasaría
+    producto = create_random_producto(db)
+    rutas: dict[str, Producto | Categoria] = {
+        f"{API}/productos/{producto.id}": producto,
+        f"{API}/categorias/{categoria.id}": categoria,
+    }
+    for url, objeto in rutas.items():
+        nombre = objeto.nombre
+        r = client.patch(url, headers=normal_user_token_headers, json={"nombre": "x"})
+        assert r.status_code == 403
+        r = client.delete(url, headers=normal_user_token_headers)
+        assert r.status_code == 403
+        db.refresh(objeto)
+        assert objeto.nombre == nombre
 
 
 def test_superusuario_crea_producto(
