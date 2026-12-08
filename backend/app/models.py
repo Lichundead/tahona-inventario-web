@@ -116,6 +116,9 @@ class ProductoBase(SQLModel):
     # "bulto", "botella", "unidad"
     unidad: str = Field(default="unidad", min_length=1, max_length=50)
     stock_minimo: int = Field(default=0, ge=0)
+    # Costo de una unidad, en pesos colombianos sin centavos. El valor en bodega
+    # (precio_unitario × stock) lo calcula el frontend
+    precio_unitario: int = Field(default=0, ge=0)
     # Si es True, cada entrada exige fecha_vencimiento y el lote puede generar
     # una alerta de caducidad (RF-023)
     alerta_caducidad: bool = True
@@ -131,6 +134,7 @@ class ProductoUpdate(SQLModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=255)
     unidad: str | None = Field(default=None, min_length=1, max_length=50)
     stock_minimo: int | None = Field(default=None, ge=0)
+    precio_unitario: int | None = Field(default=None, ge=0)
     alerta_caducidad: bool | None = None
     categoria_id: uuid.UUID | None = None
 

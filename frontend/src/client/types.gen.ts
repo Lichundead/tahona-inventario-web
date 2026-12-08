@@ -242,6 +242,10 @@ export type ProductoCreate = {
      */
     stock_minimo?: number;
     /**
+     * Precio Unitario
+     */
+    precio_unitario?: number;
+    /**
      * Alerta Caducidad
      */
     alerta_caducidad?: boolean;
@@ -267,6 +271,10 @@ export type ProductoPublic = {
      * Stock Minimo
      */
     stock_minimo?: number;
+    /**
+     * Precio Unitario
+     */
+    precio_unitario?: number;
     /**
      * Alerta Caducidad
      */
@@ -305,6 +313,10 @@ export type ProductoUpdate = {
      * Stock Minimo
      */
     stock_minimo?: number | null;
+    /**
+     * Precio Unitario
+     */
+    precio_unitario?: number | null;
     /**
      * Alerta Caducidad
      */
