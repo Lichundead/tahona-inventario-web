@@ -15,6 +15,7 @@ from app.models import (
     AlertasPublic,
     EstadoAlerta,
     TipoAlerta,
+    Transaccion,
     get_datetime_utc,
 )
 
@@ -41,7 +42,10 @@ def read_alertas(
     crud.sincronizar_alertas_caducidad(session=session)
     session.commit()
     count_statement = select(func.count()).select_from(Alerta)
-    statement = select(Alerta)
+    # outerjoin: las alertas de stock mínimo no tienen lote
+    statement = select(
+        Alerta, col(Transaccion.fecha_vencimiento), col(Transaccion.cantidad)
+    ).outerjoin(Transaccion, col(Transaccion.id) == Alerta.transaccion_id)
     if estado:
         count_statement = count_statement.where(Alerta.estado == estado)
         statement = statement.where(Alerta.estado == estado)
@@ -51,10 +55,13 @@ def read_alertas(
         .offset(skip)
         .limit(limit)
     )
-    alertas = session.exec(statement).all()
-    return AlertasPublic(
-        data=[AlertaPublic.model_validate(a) for a in alertas], count=count
-    )
+    data = [
+        AlertaPublic.model_validate(
+            a, update={"fecha_vencimiento": vence, "lote_cantidad": cantidad}
+        )
+        for a, vence, cantidad in session.exec(statement).all()
+    ]
+    return AlertasPublic(data=data, count=count)
 
 
 @router.post("/{id}/cerrar", response_model=AlertaPublic)

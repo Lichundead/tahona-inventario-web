@@ -112,6 +112,22 @@ def test_salida_a_cero_cierra_y_lote_vencido_sigue_activo(db: Session) -> None:
     assert alerta.estado == EstadoAlerta.activa
 
 
+def test_alertas_traen_fecha_y_cantidad_del_lote(
+    client: TestClient, db: Session, normal_user_token_headers: dict[str, str]
+) -> None:
+    producto = create_random_producto(db, alerta_caducidad=True, stock_minimo=10)
+    mover(db, producto, TipoTransaccion.entrada, 2, vence_en_dias=-3)
+    r = client.get(f"{settings.API_V1_STR}/alertas/", headers=normal_user_token_headers)
+    mias = {
+        a["tipo"]: a for a in r.json()["data"] if a["producto_id"] == str(producto.id)
+    }
+    vence = get_datetime_utc().date() + timedelta(days=-3)
+    assert mias["caducidad"]["fecha_vencimiento"] == vence.isoformat()
+    assert mias["caducidad"]["lote_cantidad"] == 2
+    assert mias["stock_minimo"]["fecha_vencimiento"] is None
+    assert mias["stock_minimo"]["lote_cantidad"] is None
+
+
 def test_descartar_alerta_de_caducidad(
     client: TestClient, db: Session, normal_user_token_headers: dict[str, str]
 ) -> None:

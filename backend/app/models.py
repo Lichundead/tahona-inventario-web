@@ -254,6 +254,10 @@ class AlertaPublic(SQLModel):
     fecha_cierre: datetime | None
     producto_id: uuid.UUID
     transaccion_id: uuid.UUID | None
+    # Solo en las de caducidad: el lote al que avisa. Con la fecha, el frontend
+    # separa los lotes vencidos de los que están por vencer
+    fecha_vencimiento: date | None = None
+    lote_cantidad: int | None = None
 
 
 class AlertasPublic(SQLModel):

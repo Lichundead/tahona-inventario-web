@@ -34,6 +34,14 @@ export type AlertaPublic = {
      * Transaccion Id
      */
     transaccion_id: string | null;
+    /**
+     * Fecha Vencimiento
+     */
+    fecha_vencimiento?: string | null;
+    /**
+     * Lote Cantidad
+     */
+    lote_cantidad?: number | null;
 };
 
 /**
