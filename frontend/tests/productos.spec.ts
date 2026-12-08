@@ -41,12 +41,44 @@ test.describe("Gestión de productos (superusuario)", () => {
     await page.getByRole("option", { name: categoria.nombre }).click()
     await page.getByLabel("Unidad").fill("bulto")
     await page.getByLabel("Stock mínimo").fill("4")
+    await page.getByLabel("Precio unitario").fill("15000")
     await page.getByRole("button", { name: "Guardar" }).click()
 
     await expect(page.getByText("Producto creado")).toBeVisible()
     const row = await findRow(page, nombre)
     await expect(row).toContainText("0 bulto")
     await expect(row).toContainText("Stock bajo")
+    await row.getByRole("button", { name: `Acciones de ${nombre}` }).click()
+    await page.getByRole("menuitem", { name: "Editar" }).click()
+    await expect(page.getByLabel("Precio unitario")).toHaveValue("15000")
+  })
+
+  test("Edita el precio unitario de un producto", async ({ page, request }) => {
+    const { producto } = await createProducto(request, {
+      precio_unitario: 2500,
+    })
+    const editar = async () => {
+      const row = await findRow(page, producto.nombre)
+      await row
+        .getByRole("button", { name: `Acciones de ${producto.nombre}` })
+        .click()
+      await page.getByRole("menuitem", { name: "Editar" }).click()
+    }
+
+    await page.goto("/productos")
+    await editar()
+    const precio = page.getByLabel("Precio unitario")
+    await expect(precio).toHaveValue("2500")
+    await precio.fill("-1")
+    await precio.blur()
+    await expect(page.getByText("No puede ser negativo")).toBeVisible()
+    await precio.fill("3000")
+    await page.getByRole("button", { name: "Guardar" }).click()
+
+    await expect(page.getByText("Producto actualizado")).toBeVisible()
+    await page.reload()
+    await editar()
+    await expect(page.getByLabel("Precio unitario")).toHaveValue("3000")
   })
 
   test("Edita el stock mínimo de un producto", async ({ page, request }) => {
