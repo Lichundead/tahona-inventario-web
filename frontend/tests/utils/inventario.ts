@@ -97,11 +97,17 @@ export async function createProductoConCaducidad(request: APIRequestContext) {
   return { producto, categoria, token }
 }
 
-// Creates a producto with a batch that expires tomorrow, so the API opens a caducidad alerta
-export async function createProductoPorVencer(request: APIRequestContext) {
+// Creates a producto with a batch that expires in `dias` days (tomorrow by
+// default; negative means already expired), so the API opens a caducidad alerta
+export async function createProductoPorVencer(
+  request: APIRequestContext,
+  dias = 1,
+) {
   const { producto, categoria, token } =
     await createProductoConCaducidad(request)
-  const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const vence = new Date(Date.now() + dias * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
   await call(
     request,
     "/transacciones/",
@@ -109,7 +115,7 @@ export async function createProductoPorVencer(request: APIRequestContext) {
       producto_id: producto.id,
       tipo: "entrada",
       cantidad: 3,
-      fecha_vencimiento: manana,
+      fecha_vencimiento: vence,
     },
     token,
   )
