@@ -32,7 +32,12 @@ async function superuserToken(request: APIRequestContext): Promise<string> {
 // Creates a categoria and a producto through the API, as the first superuser
 export async function createProducto(
   request: APIRequestContext,
-  { stock_minimo = 0, entrada = 0, precio_unitario = 0 } = {},
+  {
+    stock_minimo = 0,
+    entrada = 0,
+    precio_unitario = 0,
+    nombre = `Producto ${random()}`,
+  } = {},
 ) {
   const token = await superuserToken(request)
   const categoria = await call(
@@ -45,7 +50,7 @@ export async function createProducto(
     request,
     "/productos/",
     {
-      nombre: `Producto ${random()}`,
+      nombre,
       stock_minimo,
       precio_unitario,
       alerta_caducidad: false,

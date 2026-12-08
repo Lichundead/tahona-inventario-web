@@ -17,6 +17,17 @@ export type ProductoTableData = ProductoPublic & {
 export const stockBajo = (p: ProductoPublic) =>
   (p.stock ?? 0) < (p.stock_minimo ?? 0)
 
+// Costo en pesos colombianos, sin centavos
+export const pesos = new Intl.NumberFormat("es-CO", {
+  style: "currency",
+  currency: "COP",
+  maximumFractionDigits: 0,
+})
+
+// Lo que vale lo que hay en bodega, al precio de hoy
+export const valor = (p: ProductoPublic) =>
+  (p.precio_unitario ?? 0) * (p.stock ?? 0)
+
 export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
   {
     accessorKey: "nombre",
@@ -54,6 +65,25 @@ export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
         {row.original.stock_minimo ?? 0} {row.original.unidad}
       </span>
     ),
+  },
+  {
+    id: "valor",
+    header: () => <span className="block text-right">Valor</span>,
+    cell: ({ row }) =>
+      row.original.precio_unitario ? (
+        <span className="block text-right tabular-nums">
+          <span className="block font-semibold">
+            {pesos.format(valor(row.original))}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {pesos.format(row.original.precio_unitario)} c/u
+          </span>
+        </span>
+      ) : (
+        <span className="block text-right text-muted-foreground">
+          Sin precio
+        </span>
+      ),
   },
   {
     id: "estado",

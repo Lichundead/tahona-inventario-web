@@ -29,6 +29,38 @@ test("Marca los productos bajo el stock mínimo", async ({ page, request }) => {
   await expect(await findRow(page, producto.nombre)).toContainText("Stock bajo")
 })
 
+test("Muestra el valor de cada producto y el total filtrado", async ({
+  page,
+  request,
+}) => {
+  const grupo = `Valor ${Math.random().toString(36).substring(7)}`
+  const { producto: harina } = await createProducto(request, {
+    nombre: `${grupo} harina`,
+    precio_unitario: 2500,
+    entrada: 4,
+  })
+  await createProducto(request, {
+    nombre: `${grupo} azucar`,
+    precio_unitario: 1000,
+    entrada: 3,
+  })
+  const { producto: sal } = await createProducto(request, {
+    nombre: `${grupo} sal`,
+    entrada: 5,
+  })
+
+  await page.goto("/productos")
+  await page.getByLabel("Buscar producto").fill(grupo)
+
+  const conPrecio = await findRow(page, harina.nombre)
+  await expect(conPrecio).toContainText("$ 2.500")
+  await expect(conPrecio).toContainText("$ 10.000")
+  await expect(await findRow(page, sal.nombre)).toContainText("Sin precio")
+  const total = page.getByRole("status").filter({ hasText: "Valor en bodega" })
+  await expect(total).toContainText("$ 13.000")
+  await expect(total).toContainText("1 producto sin precio")
+})
+
 test.describe("Gestión de productos (superusuario)", () => {
   test("Crea un producto desde el formulario", async ({ page, request }) => {
     const { categoria } = await createProducto(request)
