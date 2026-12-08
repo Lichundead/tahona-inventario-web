@@ -86,6 +86,8 @@ Con la configuración `dev` actual, los correos que envía la aplicación (por e
 
 Para volver a trabajar otro día, basta con los pasos 3, 5 y 6: `doppler run -- docker compose up -d db mailpit`, luego `doppler run -- uv run fastapi dev` en `backend/` y `bun run dev` en la carpeta principal. Para apagar la base de datos: `doppler run -- docker compose down` (los datos se conservan).
 
+Al traer cambios de otra rama o de `main` que incluyan migraciones nuevas, tu base local no se actualiza sola: corre `doppler run -- uv run bash scripts/prestart.sh` en `backend/` (aplica las migraciones y crea el administrador si falta). En producción las aplica el despliegue (ver [deployment.md](deployment.md)).
+
 Después de cambiar modelos o rutas del backend:
 
 ```bash
@@ -102,7 +104,7 @@ Más detalles (todo en Docker, migraciones, plantillas de correo, prek) en [deve
 
 Pruebas del backend: `cd backend && doppler run -- uv run bash scripts/test.sh` (sin bash: `cd backend && doppler run -- uv run pytest`).
 
-> **Cuidado:** las pruebas del backend usan la misma base de datos que la aplicación, la de `DATABASE_URL` en Doppler. Al correrlas se borran **todos** los usuarios, categorías, productos, movimientos y alertas de tu base de desarrollo. Eso incluye al usuario administrador: para volver a entrar, corre `doppler run -- uv run python app/initial_data.py` en `backend/`, que lo crea de nuevo. Nunca las corras contra una base compartida o con datos que quieras conservar. Para usar otra base, pásala con `--preserve-env` como en el ejemplo de "Sin Docker".
+> **Cuidado:** las pruebas del backend usan la misma base de datos que la aplicación, la de `DATABASE_URL` en Doppler. Al correrlas se borran **todos** los usuarios, categorías, productos, movimientos y alertas de tu base de desarrollo. Eso incluye al usuario administrador: para volver a entrar, corre `doppler run -- uv run python app/initial_data.py` en `backend/`, que lo crea de nuevo. Nunca las corras contra una base compartida o con datos que quieras conservar. Para usar otra base, pásala con `--preserve-env` como en el ejemplo de "Sin Docker", o usa la base desechable de [development.md](development.md#pruebas-en-una-base-desechable).
 
 Pruebas del frontend (end-to-end, con Playwright):
 
@@ -136,12 +138,15 @@ El trabajo pendiente está repartido en [`tasks/plan.md`](tasks/plan.md), en la 
 | --- | --- |
 | Modelos y esquemas (Categoria, Producto, Transaccion, Alerta) | `backend/app/models.py` |
 | Cálculo de stock, bloqueo de salidas concurrentes, alertas de stock mínimo | `backend/app/crud.py` |
-| Endpoints `/api/v1/categorias`, `/productos`, `/transacciones`, `/alertas` | `backend/app/api/routes/` |
+| Endpoints `/api/v1/categorias`, `/productos`, `/transacciones`, `/alertas`, `/informes` | `backend/app/api/routes/` |
 | Respuesta HTTP 409 a los errores de integridad (RT-06) | `backend/app/main.py` |
 | Carga inicial desde Excel: lectura, validación y límites de tamaño | `backend/app/carga_inicial.py` |
 | Plantilla de Excel para la carga inicial | `frontend/public/assets/plantilla_carga_inicial.xlsx` |
 | Pruebas de los criterios de aceptación CA-02 a CA-10 y RNF-010 | `backend/tests/api/routes/test_inventario.py`, `backend/tests/crud/test_transaccion.py` |
 | Páginas del frontend | `frontend/src/routes/_layout/` |
+| Dashboard: tarjetas de resumen y pestañas de pendientes (Vencidos, Reponer, Por vencer) | `frontend/src/routes/_layout/index.tsx`, `frontend/src/components/Dashboard/Alertas.tsx` |
+| Formato en pesos (`pesos`) y valor en bodega (`valor` = precio × stock) | `frontend/src/components/Productos/columns.tsx` |
+| Informes en pantalla y exportación a PDF y Excel | `frontend/src/components/Informes/` |
 | Componentes de cada página (por ejemplo, las columnas de la tabla de productos) | `frontend/src/components/<Dominio>/`, como `frontend/src/components/Productos/` |
 | Pruebas end-to-end | `frontend/tests/` |
 | Función de las pruebas end-to-end que crea categorías, productos y entradas por la API | `frontend/tests/utils/inventario.ts` |
@@ -152,7 +157,8 @@ El trabajo pendiente está repartido en [`tasks/plan.md`](tasks/plan.md), en la 
 - RT-01: la plantilla ya no usa Copier, así que se copió con "Use this template".
 - RN-03: las cantidades siguen siendo enteras. Cada producto tiene un campo `unidad` (bulto, botella, unidad) para saber qué se cuenta.
 - RF-019 y CA-10: la Tabla 14 de la propuesta trata el ajuste como un tercer tipo de transacción. Aquí un ajuste es una entrada o salida con `es_ajuste = true`, que solo registra el superusuario, y su cantidad siempre es positiva.
-- RF-023: cada producto tiene `alerta_caducidad`, activada por defecto, y con ella cada entrada exige `fecha_vencimiento`. Cuando un lote vence en `DIAS_AVISO_CADUCIDAD` días o menos (5 por defecto, en Doppler) y el producto tiene stock, se genera una alerta de caducidad, una sola por lote. Se revisa al consultar `/alertas`, después de cada movimiento y al editar el producto. La alerta se cierra cuando el producto se queda sin stock o cuando se le desactiva `alerta_caducidad`, no al pasar la fecha. Un lote cuya alerta ya se cerró no vuelve a avisar, ni siquiera si se reactiva `alerta_caducidad`. Los ajustes no llevan fecha de vencimiento, así que no generan alertas de lote. El "hoy" se calcula en UTC: en Colombia, a partir de las 19:00 ya cuenta el día siguiente, así que el aviso puede llegar unas horas antes. No se sabe qué lote consumió cada salida, así que la alerta usa el stock total del producto.
+- RF-023: cada producto tiene `alerta_caducidad`, activada por defecto, y con ella cada entrada exige `fecha_vencimiento`. Cuando un lote vence en `DIAS_AVISO_CADUCIDAD` días o menos (5 por defecto, en Doppler) y el producto tiene stock, se genera una alerta de caducidad, una sola por lote. Se revisa al consultar `/alertas`, después de cada movimiento y al editar el producto. La alerta se cierra cuando el producto se queda sin stock o cuando se le desactiva `alerta_caducidad`, no al pasar la fecha. Un lote cuya alerta ya se cerró no vuelve a avisar, ni siquiera si se reactiva `alerta_caducidad`. Los ajustes no llevan fecha de vencimiento, así que no generan alertas de lote. `GET /alertas` devuelve la fecha y la cantidad del lote de cada alerta, y el dashboard pone en la pestaña Vencidos los lotes cuya fecha es anterior a hoy, con la fecha local del navegador; el resto va en Por vencer. El "hoy" con que el backend genera las alertas se calcula en UTC: en Colombia, a partir de las 19:00 ya cuenta el día siguiente, así que el aviso puede llegar unas horas antes. No se sabe qué lote consumió cada salida, así que la alerta usa el stock total del producto.
 - RT-06: la propuesta menciona el código `23503`, pero PostgreSQL responde `23001` cuando un `ON DELETE RESTRICT` bloquea un borrado. La API responde 409 en los dos casos.
 - RN-13: no hay registro abierto. Se quitaron `/users/signup` y la opción de que cada usuario elimine su propia cuenta.
 - Carga inicial: no estaba en la propuesta. En "Mi cuenta", el superusuario descarga una plantilla de Excel, la llena con los productos y el stock que hay hoy, y la sube. La app primero la revisa sin guardar y, al confirmar, guarda todo o nada. Rechaza los productos que ya existen. Las categorías se comparan sin distinguir mayúsculas: «harinas» en la hoja usa la categoría «Harinas» que ya existe.
+- Precio unitario y valor: no estaban en la propuesta. Cada producto tiene `precio_unitario`, el costo de una unidad en pesos colombianos sin centavos (entero, mayor o igual a 0; 0 significa "sin precio"). El valor en bodega es precio × stock y lo calcula el frontend, porque la API ya devuelve los dos. Se ve en Productos (columna Valor y total de lo filtrado), en el dashboard (Valor del inventario) y en Informes (Valor final por producto y Valor al cierre, también en el PDF y el Excel). Siempre se usa el precio de hoy: no hay historial de precios ni costo por lote, así que en un periodo pasado el valor es una aproximación. Los productos sin precio no suman y se cuentan aparte.
