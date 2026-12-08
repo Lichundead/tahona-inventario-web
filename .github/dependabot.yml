@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: uv # backend (uv.lock en la raíz)
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7 # no tomar versiones con menos de 7 días: margen contra paquetes comprometidos
+    groups:
+      backend-menores:
+        update-types: [minor, patch]
+
+  - package-ecosystem: bun # frontend (bun.lock en la raíz)
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      frontend-menores:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker # imágenes python y oven/bun del Dockerfile
+    directory: /backend
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
