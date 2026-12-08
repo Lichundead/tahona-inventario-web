@@ -9,7 +9,7 @@ import { Suspense, useState } from "react"
 
 import { InformesService, TransaccionesService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
-import { columns } from "@/components/Informes/columns"
+import { columns, valorFinal } from "@/components/Informes/columns"
 import {
   exportarExcel,
   exportarPdf,
@@ -22,6 +22,7 @@ import {
   mesActual,
   ultimosMeses,
 } from "@/components/Informes/periodo"
+import { pesos } from "@/components/Productos/columns"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
@@ -54,13 +55,16 @@ function Total({
   detalle,
 }: {
   etiqueta: string
-  valor: number
+  valor: number | string
   detalle: string
 }) {
+  // @container: un valor en pesos baja de tamaño si la tarjeta es estrecha
   return (
-    <div className="flex flex-col gap-0.5 rounded-xl border bg-card px-4 py-4">
+    <div className="@container flex flex-col gap-0.5 rounded-xl border bg-card px-4 py-4">
       <span className="text-sm text-muted-foreground">{etiqueta}</span>
-      <span className="text-3xl font-semibold tabular-nums">{valor}</span>
+      <span className="text-2xl font-semibold tabular-nums @min-[15rem]:text-3xl">
+        {valor}
+      </span>
       <span className="text-xs text-muted-foreground">{detalle}</span>
     </div>
   )
@@ -85,6 +89,7 @@ function Resumen({ periodo }: { periodo: string }) {
   })
   const { data: entradas } = useSuspenseQuery(contar("entrada"))
   const { data: salidas } = useSuspenseQuery(contar("salida"))
+  const valorCierre = resumen.data.reduce((s, r) => s + valorFinal(r), 0)
   const conMovimiento = resumen.data.filter(
     (p) => p.entradas || p.salidas || p.ajustes,
   ).length
@@ -118,13 +123,18 @@ function Resumen({ periodo }: { periodo: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Total etiqueta="Entradas" valor={entradas} detalle="movimientos" />
         <Total etiqueta="Salidas" valor={salidas} detalle="movimientos" />
         <Total
           etiqueta="Productos con movimiento"
           valor={conMovimiento}
           detalle={`de ${resumen.data.length} en el catálogo`}
+        />
+        <Total
+          etiqueta="Valor al cierre"
+          valor={pesos.format(valorCierre)}
+          detalle="todo el inventario, al precio de hoy"
         />
       </div>
       <section

@@ -82,6 +82,7 @@ def read_resumen(
             ajustes=ajustes,
             stock_final=inicial + entradas - salidas + ajustes,
             stock_minimo=producto.stock_minimo,
+            precio_unitario=producto.precio_unitario,
         )
         for producto, inicial, entradas, salidas, ajustes in session.exec(
             statement

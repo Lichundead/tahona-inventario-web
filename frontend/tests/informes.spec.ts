@@ -12,7 +12,16 @@ for (const timezoneId of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
       request,
     }) => {
       const { producto } = await createProducto(request, { entrada: 4 })
-      const fila = [producto.nombre, "unidad", "0", "4", "0", "0", "4"]
+      const fila = [
+        producto.nombre,
+        "unidad",
+        "0",
+        "4",
+        "0",
+        "0",
+        "4",
+        "Sin precio",
+      ]
 
       await page.goto("/informes")
       const row = await findRow(page, producto.nombre)
@@ -25,6 +34,21 @@ for (const timezoneId of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
     })
   })
 }
+
+test("Muestra el valor final y el valor al cierre", async ({
+  page,
+  request,
+}) => {
+  const { producto } = await createProducto(request, {
+    precio_unitario: 2500,
+    entrada: 4,
+  })
+
+  await page.goto("/informes")
+  const row = await findRow(page, producto.nombre)
+  await expect(row.getByRole("cell").last()).toHaveText("$ 10.000")
+  await expect(page.getByText("Valor al cierre")).toBeVisible()
+})
 
 test.describe("Exportar el resumen", () => {
   test("Descarga el resumen de un día en Excel", async ({ page, request }) => {

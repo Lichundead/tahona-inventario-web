@@ -13,7 +13,11 @@ def create_random_categoria(db: Session) -> Categoria:
 
 
 def create_random_producto(
-    db: Session, *, stock_minimo: int = 0, alerta_caducidad: bool = False
+    db: Session,
+    *,
+    stock_minimo: int = 0,
+    alerta_caducidad: bool = False,
+    precio_unitario: int = 0,
 ) -> Producto:
     categoria = create_random_categoria(db)
     producto = Producto(
@@ -21,6 +25,7 @@ def create_random_producto(
         unidad="bulto",
         stock_minimo=stock_minimo,
         alerta_caducidad=alerta_caducidad,
+        precio_unitario=precio_unitario,
         categoria_id=categoria.id,
     )
     db.add(producto)

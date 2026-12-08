@@ -389,6 +389,10 @@ export type ResumenProducto = {
      * Stock Minimo
      */
     stock_minimo: number;
+    /**
+     * Precio Unitario
+     */
+    precio_unitario: number;
 };
 
 /**

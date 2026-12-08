@@ -293,6 +293,8 @@ class ResumenProducto(SQLModel):
     ajustes: int
     stock_final: int
     stock_minimo: int
+    # Precio de hoy, no el del periodo: el valor final es una aproximación
+    precio_unitario: int
 
 
 class ResumenPublic(SQLModel):
