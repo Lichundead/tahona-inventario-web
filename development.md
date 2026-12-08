@@ -80,7 +80,14 @@ Un `.xlsx` es un zip, así que 5 MB comprimidos pueden ser cientos de MB de dato
 
 FastAPI lee el cuerpo completo antes de llamar a la ruta, y antes de comprobar el login. Por eso `limitar_plantilla`, en `backend/app/main.py`, rechaza la petición con un 413 si la cabecera `Content-Length` pasa de 5 MB más 64 KB de margen para el multipart. Una subida sin `Content-Length` llega a la ruta, que deja de leer al pasar los 5 MB. La plantilla vacía ocupa unos 2 MB descomprimida.
 
-Los archivos de `/assets/` se guardan un año en la caché del navegador, porque Vite pone un hash en su nombre y cada versión tiene un nombre distinto. Lo que viene de `frontend/public/` no lleva hash y está en `SIN_HASH`, en `backend/app/main.py`, para que el navegador descargue la plantilla nueva cuando cambie. Si añades un archivo a `frontend/public/assets/`, añádelo también a `SIN_HASH`.
+## Caché del navegador
+
+`security_headers`, en `backend/app/main.py`, decide cuánto guarda el navegador cada archivo:
+
+- Los JS y CSS de `/assets/` se guardan un año sin volver a preguntar. Vite pone un hash en su nombre, así que cada versión tiene un nombre distinto.
+- `index.html`, que el backend devuelve para cualquier ruta del frontend, y lo que viene de `frontend/public/` (las rutas de `SIN_HASH`) cambian sin cambiar de nombre. Salen con `Cache-Control: no-cache`: el navegador pregunta en cada visita y, si nada cambió, recibe un 304 sin cuerpo.
+
+Sin `Cache-Control`, el navegador guarda esos archivos por su cuenta, más o menos un 10 % del tiempo que llevan sin cambiar. Así, tras un despliegue seguía mostrando el `index.html` anterior, que pedía los JS anteriores, y la versión vieja funcionaba entera hasta que alguien borraba los datos del sitio. Si añades un archivo a `frontend/public/assets/`, añádelo también a `SIN_HASH`.
 
 ## Cliente del frontend
 

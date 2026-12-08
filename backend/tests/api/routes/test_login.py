@@ -327,18 +327,25 @@ def test_assets_con_hash_se_cachean(client: TestClient) -> None:
         assert r.headers["Cache-Control"] == "public, max-age=31536000, immutable"
     finally:
         falso.unlink()
-    # La plantilla viene de public/ sin hash: tiene que poder cambiar
-    plantilla = assets / "plantilla_carga_inicial.xlsx"
-    creada = not plantilla.exists()  # no pisar la del build local
-    if creada:
-        plantilla.write_bytes(b"xlsx")
-    try:
-        r = client.get("/assets/plantilla_carga_inicial.xlsx")
-        assert r.status_code == 200
-        assert "immutable" not in r.headers.get("Cache-Control", "")
-    finally:
-        if creada:
-            plantilla.unlink()
+    # index.html y la plantilla cambian sin cambiar de nombre: el navegador tiene
+    # que preguntar siempre, o tras un despliegue muestra la versión vieja
+    for archivo, url in (
+        (
+            assets / "plantilla_carga_inicial.xlsx",
+            "/assets/plantilla_carga_inicial.xlsx",
+        ),
+        (FRONTEND_DIR / "index.html", "/productos"),
+    ):
+        creado = not archivo.exists()  # no pisar el del build local
+        if creado:
+            archivo.write_text("<!doctype html>")
+        try:
+            r = client.get(url, headers={"Accept": "text/html"})
+            assert r.status_code == 200, url
+            assert r.headers["Cache-Control"] == "no-cache", url
+        finally:
+            if creado:
+                archivo.unlink()
     # Un hash que ya no existe cae en index.html (o 404) y no se cachea
     r = client.get("/assets/viejo-Zzz999.js")
     assert "immutable" not in r.headers.get("Cache-Control", "")
