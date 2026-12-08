@@ -10,6 +10,7 @@ import {
   Panel,
 } from "@/components/Dashboard/Alertas"
 import { hoy, limites } from "@/components/Informes/periodo"
+import { pesos, valor as valorProducto } from "@/components/Productos/columns"
 import { categoriasQueryOptions } from "@/components/Productos/ProductoForm"
 import { cantidadConSigno, horaCorta } from "@/components/Transacciones/formato"
 import { productosQueryOptions } from "@/components/Transacciones/TransaccionForm"
@@ -32,17 +33,21 @@ const fechaLarga = new Intl.DateTimeFormat("es", { dateStyle: "full" })
 
 function Indicador({
   to,
+  search = {},
   etiqueta,
   valor,
   detalle,
   alerta = false,
+  className,
 }: {
   to?: "/productos" | "/entradas" | "/salidas"
+  search?: { estado?: "bajo" }
   etiqueta: string
-  valor: number
+  valor: number | string
   detalle: string
   // Rojo solo cuando hay algo que atender
   alerta?: boolean
+  className?: string
 }) {
   const contenido = (
     <>
@@ -58,11 +63,14 @@ function Indicador({
       <span className="text-xs text-muted-foreground">{detalle}</span>
     </>
   )
-  const clases = "flex flex-col gap-0.5 rounded-xl border bg-card px-4 py-4"
+  const clases = cn(
+    "flex flex-col gap-0.5 rounded-xl border bg-card px-4 py-4",
+    className,
+  )
   return to ? (
     <Link
       to={to}
-      search={to === "/productos" ? { estado: "bajo" } : {}}
+      search={search}
       className={cn(clases, "transition-colors hover:bg-accent")}
     >
       {contenido}
@@ -111,12 +119,29 @@ function DashboardContent() {
   }
   const entradas = deTipo("entrada")
   const salidas = deTipo("salida")
+  const inventario = productos.data.reduce((s, p) => s + valorProducto(p), 0)
+  const sinPrecio = productos.data.filter((p) => !p.precio_unitario).length
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-6">
+        {/* Ocupa dos columnas: un valor en pesos tiene muchas cifras */}
         <Indicador
           to="/productos"
+          className="col-span-2"
+          etiqueta="Valor del inventario"
+          valor={pesos.format(inventario)}
+          detalle={
+            sinPrecio === 0
+              ? "al precio de hoy"
+              : sinPrecio === 1
+                ? "1 producto sin precio"
+                : `${sinPrecio} productos sin precio`
+          }
+        />
+        <Indicador
+          to="/productos"
+          search={{ estado: "bajo" }}
           etiqueta="Bajo el mínimo"
           valor={stock.length}
           detalle={`de ${productos.count} productos`}

@@ -1,5 +1,9 @@
 import { expect, type Page, test } from "@playwright/test"
-import { createProducto, createProductoPorVencer } from "./utils/inventario"
+import {
+  createProducto,
+  createProductoPorVencer,
+  valorInventario,
+} from "./utils/inventario"
 
 async function registrar(
   page: Page,
@@ -108,4 +112,28 @@ test("Las alertas de stock mínimo no se pueden descartar", async ({
   const alerta = page.getByRole("row").filter({ hasText: producto.nombre })
   await expect(alerta).toContainText("0 de 3 unidad")
   await expect(alerta.getByRole("button", { name: /Descartar/ })).toHaveCount(0)
+})
+
+test("Muestra el valor del inventario y enlaza al catálogo", async ({
+  page,
+  request,
+}) => {
+  await createProducto(request, { precio_unitario: 2500, entrada: 4 })
+  const pesos = new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: "COP",
+    maximumFractionDigits: 0,
+  })
+  const indicador = page.getByRole("link", { name: /Valor del inventario/ })
+
+  // Otras pruebas crean productos en paralelo: se compara con la API en el
+  // mismo momento y se reintenta si el total cambió entre medias
+  await expect(async () => {
+    await page.goto("/")
+    const esperado = pesos.format(await valorInventario(request))
+    await expect(indicador).toContainText(esperado, { timeout: 1000 })
+  }).toPass()
+
+  await indicador.click()
+  await expect(page).toHaveURL(/\/productos$/)
 })

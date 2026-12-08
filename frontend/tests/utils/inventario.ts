@@ -69,6 +69,20 @@ export async function createProducto(
   return { producto, categoria }
 }
 
+// Suma precio × stock de todo el catálogo, como el indicador del dashboard
+export async function valorInventario(request: APIRequestContext) {
+  const token = await superuserToken(request)
+  const r = await request.get(`${api}/productos/?limit=1000`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const { data } = await r.json()
+  return data.reduce(
+    (s: number, p: { precio_unitario: number; stock: number }) =>
+      s + p.precio_unitario * p.stock,
+    0,
+  )
+}
+
 // Same as createProducto, but its entradas ask for the batch expiry date
 export async function createProductoConCaducidad(request: APIRequestContext) {
   const { producto: creado, categoria } = await createProducto(request)
