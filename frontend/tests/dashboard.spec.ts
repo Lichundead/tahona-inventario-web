@@ -12,8 +12,8 @@ async function registrar(
   cantidad: number,
 ) {
   await page.goto(`/${tipo}s`)
-  await page.getByRole("combobox").click()
-  await page.getByRole("option", { name: new RegExp(nombre) }).click()
+  await page.getByRole("combobox", { name: "Producto" }).fill(nombre)
+  await page.getByRole("option", { name: nombre }).click()
   await page.getByLabel("Cantidad").fill(String(cantidad))
   await page.getByRole("button", { name: `Registrar ${tipo}` }).click()
 }

@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app import carga_inicial
 from app.core.config import settings
@@ -126,6 +126,30 @@ def test_con_errores_no_guarda_nada(
         "Stock inicial, fila 4: «fantasma» no está en la hoja Productos",
     ]
     assert not db.exec(select(Producto).where(Producto.nombre == bueno)).first()
+
+
+def test_precio_unitario(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    con, sin = random_lower_string(), random_lower_string()
+    # F y G las calcula la plantilla; el precio va en H. Sin H (plantilla vieja) es 0
+    archivo = plantilla(
+        [(con, "c", "bulto", 0, "No", None, None, 141511), (sin, "c", "u", 0, "No")],
+        [],
+    )
+    assert subir(client, superuser_token_headers, archivo, True)["guardado"] is True
+    precios = {
+        p.nombre: p.precio_unitario
+        for p in db.exec(select(Producto).where(col(Producto.nombre).in_([con, sin])))
+    }
+    assert precios == {con: 141511, sin: 0}
+
+    malo = plantilla(
+        [(random_lower_string(), "c", "u", 0, "No", 1, "OK", 141511.3)], []
+    )
+    assert subir(client, superuser_token_headers, malo, True)["errores"] == [
+        "Productos, fila 2: el precio debe ser un entero de 0 o más, sin centavos"
+    ]
 
 
 def test_categoria_sin_distinguir_mayusculas(

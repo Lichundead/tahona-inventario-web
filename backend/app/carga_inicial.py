@@ -129,11 +129,14 @@ def _cargar(
         set()
     )  # también los que tienen errores, para no repetirlos en los lotes
 
-    for fila, (nombre, categoria, unidad, minimo, caducidad) in _filas(
-        libro["Productos"], 5
+    # F y G de «Productos» las calcula la plantilla; H (precio) es opcional y
+    # las plantillas anteriores no la tienen
+    for fila, (nombre, categoria, unidad, minimo, caducidad, _, _, precio) in _filas(
+        libro["Productos"], 8
     ):
         nombre, categoria, unidad = _texto(nombre), _texto(categoria), _texto(unidad)
         stock_minimo = 0 if _texto(minimo) == "" else _entero(minimo)
+        precio_unitario = 0 if _texto(precio) == "" else _entero(precio)
         alerta = CADUCIDAD.get(_texto(caducidad).lower())
         problemas = []
         if not nombre:
@@ -154,13 +157,17 @@ def _cargar(
             problemas.append("la unidad pasa de 50 caracteres")
         if stock_minimo is None or stock_minimo < 0:
             problemas.append("el stock mínimo debe ser un entero de 0 o más")
+        if precio_unitario is None or precio_unitario < 0:
+            problemas.append("el precio debe ser un entero de 0 o más, sin centavos")
         if alerta is None:
             problemas.append("«Controla caducidad» debe ser Sí o No")
         vistos.add(nombre)
         if problemas:
             errores.append(f"Productos, fila {fila}: {'; '.join(problemas)}")
             continue
-        assert stock_minimo is not None and alerta is not None  # validados arriba
+        # validados arriba
+        assert stock_minimo is not None and alerta is not None
+        assert precio_unitario is not None
         cat = categorias.get(categoria.casefold()) or nuevas.setdefault(
             categoria.casefold(), Categoria(nombre=categoria)
         )
@@ -168,6 +175,7 @@ def _cargar(
             nombre=nombre,
             unidad=unidad,
             stock_minimo=stock_minimo,
+            precio_unitario=precio_unitario,
             alerta_caducidad=alerta,
             categoria_id=cat.id,
         )
