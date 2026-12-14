@@ -12,7 +12,7 @@ Doppler pisa las variables que ya tengas en la terminal. Para cambiar una sola s
 DATABASE_URL=postgresql://postgres:x@localhost:5433/app doppler run --preserve-env=DATABASE_URL -- uv run pytest
 ```
 
-La configuración `dev` es compartida: lo que cambies con `doppler secrets set` le llega a todo el equipo. Los secretos de producción no están en Doppler; se configuran en FastAPI Cloud y GitHub como explica [deployment.md](deployment.md). No pongas el `DATABASE_URL` de Neon en `dev`.
+Los secretos de producción no están en Doppler; se configuran en FastAPI Cloud y GitHub como explica [deployment.md](deployment.md). No pongas el `DATABASE_URL` de Neon en `dev`.
 
 El frontend sí usa un archivo, `frontend/.env`, copiado de `frontend/.env.example`. Tiene `VITE_API_URL`, la API que usa el servidor de Vite, y `MAILPIT_HOST`, que usan las pruebas de Playwright para leer los correos. El frontend compilado no necesita `VITE_API_URL`, porque usa el mismo dominio que FastAPI.
 
