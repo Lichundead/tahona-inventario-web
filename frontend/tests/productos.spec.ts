@@ -77,7 +77,9 @@ test.describe("Gestión de productos (superusuario)", () => {
     await page.getByRole("button", { name: "Guardar" }).click()
 
     await expect(page.getByText("Producto creado")).toBeVisible()
-    const row = await findRow(page, nombre)
+    // Search instead of findRow: the list refetches after creating, and paging stale data skips the new row
+    await page.getByRole("searchbox", { name: "Buscar producto" }).fill(nombre)
+    const row = page.getByRole("row").filter({ hasText: nombre })
     await expect(row).toContainText("0 bulto")
     await expect(row).toContainText("Stock bajo")
     await row.getByRole("button", { name: `Acciones de ${nombre}` }).click()
@@ -189,7 +191,12 @@ test.describe("Categorías (superusuario)", () => {
     await page.getByRole("button", { name: "Guardar" }).click()
 
     await expect(page.getByText("Producto creado")).toBeVisible()
-    await expect(await findRow(page, producto)).toContainText(categoria)
+    await page
+      .getByRole("searchbox", { name: "Buscar producto" })
+      .fill(producto)
+    await expect(
+      page.getByRole("row").filter({ hasText: producto }),
+    ).toContainText(categoria)
   })
 
   test("Renombra una categoría", async ({ page, request }) => {

@@ -10,7 +10,12 @@ import { logInUser } from "./utils/user"
 
 async function elegirProducto(page: Page, nombre: string) {
   await page.getByRole("combobox", { name: "Producto" }).click()
-  await page.getByRole("option", { name: nombre }).click()
+  // Keyboard, not click: in a long Radix list the click sometimes lands mid-scroll and selects nothing
+  await page.getByRole("option", { name: nombre }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("combobox", { name: "Producto" })).toContainText(
+    nombre,
+  )
 }
 
 test("Registra una entrada y actualiza el stock", async ({ page, request }) => {
