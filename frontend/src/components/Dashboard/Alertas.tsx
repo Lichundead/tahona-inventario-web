@@ -8,7 +8,7 @@ import {
   AlertasService,
   type ProductoPublic,
 } from "@/client"
-import { Badge } from "@/components/ui/badge"
+import { fechaCorta } from "@/components/Transacciones/formato"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -22,7 +22,21 @@ import {
 } from "@/components/ui/dialog"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
+import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
+
+// Mensaje de "nada que atender" dentro de un panel
+export function Vacio({ children }: { children: ReactNode }) {
+  return (
+    <p
+      role="status"
+      className="flex items-center gap-2 border-t px-5 py-6 text-sm text-muted-foreground"
+    >
+      <CircleCheck className="size-4 shrink-0" aria-hidden />
+      {children}
+    </p>
+  )
+}
 
 // Tarjeta del dashboard: título, descripción y contador arriba, contenido o un
 // mensaje si no hay nada que atender, y un pie opcional
@@ -59,17 +73,7 @@ export function Panel({
         </div>
         {contador}
       </div>
-      {vacio ? (
-        <p
-          role="status"
-          className="flex items-center gap-2 border-t px-5 py-6 text-sm text-muted-foreground"
-        >
-          <CircleCheck className="size-4 shrink-0" aria-hidden />
-          {vacio}
-        </p>
-      ) : (
-        children
-      )}
+      {vacio ? <Vacio>{vacio}</Vacio> : children}
       {pie && <div className="border-t px-5 py-3 text-sm">{pie}</div>}
     </section>
   )
@@ -77,7 +81,7 @@ export function Panel({
 
 // Alertas de stock mínimo, la más urgente primero (menos stock respecto a su
 // mínimo). No se descartan: se cierran solas cuando una entrada repone el stock
-export function AlertasStock({
+export function TablaReponer({
   alertas,
   productos,
   categorias,
@@ -91,40 +95,19 @@ export function AlertasStock({
     .map((p) => ({ p, stock: p.stock ?? 0, minimo: p.stock_minimo ?? 0 }))
     .sort((a, b) => a.stock / (a.minimo || 1) - b.stock / (b.minimo || 1))
 
+  if (filas.length === 0) {
+    return <Vacio>Todos los productos están sobre su stock mínimo.</Vacio>
+  }
   return (
-    <Panel
-      id="titulo-reponer"
-      titulo="Qué reponer"
-      descripcion="Bajo su stock mínimo, el más urgente primero. Se cierran solas al registrar la entrada."
-      contador={
-        filas.length > 0 && (
-          <Badge variant="destructive" className="tabular-nums">
-            {filas.length} {filas.length === 1 ? "producto" : "productos"}
-          </Badge>
-        )
-      }
-      vacio={
-        filas.length === 0
-          ? "Todos los productos están sobre su stock mínimo."
-          : undefined
-      }
-      pie={
-        filas.length > 0 && (
-          <Link
-            to="/productos"
-            search={{ estado: "bajo" }}
-            className="font-medium underline-offset-4 hover:underline"
-          >
-            Ver en Productos
-          </Link>
-        )
-      }
-    >
+    <>
+      <p className="px-5 pb-3 text-sm text-muted-foreground">
+        El más urgente primero. Se cierran solas al registrar la entrada.
+      </p>
       {/* Región con foco para poder desplazar la tabla con el teclado si no cabe */}
       <section
         // biome-ignore lint/a11y/noNoninteractiveTabindex: tabla desplazable con el teclado (guía responsive-table)
         tabIndex={0}
-        aria-labelledby="titulo-reponer"
+        aria-label="Qué reponer"
         className="overflow-x-auto"
       >
         <table className="w-full text-sm">
@@ -184,7 +167,16 @@ export function AlertasStock({
           </tbody>
         </table>
       </section>
-    </Panel>
+      <div className="border-t px-5 py-3 text-sm">
+        <Link
+          to="/productos"
+          search={{ estado: "bajo" }}
+          className="font-medium underline-offset-4 hover:underline"
+        >
+          Ver en Productos
+        </Link>
+      </div>
+    </>
   )
 }
 
@@ -245,45 +237,59 @@ function DescartarAlerta({
   )
 }
 
-// Lotes que vencen en DIAS_AVISO_CADUCIDAD días o menos y todavía tienen stock
-export function AlertasCaducidad({
+// Lotes con stock cuya fecha ya pasó (vencidos) o llega en
+// DIAS_AVISO_CADUCIDAD días o menos (por vencer), el más próximo primero
+export function ListaLotes({
   alertas,
   productos,
+  vencidos,
 }: {
   alertas: AlertaPublic[]
   productos: Map<string, ProductoPublic>
+  vencidos: boolean
 }) {
+  if (alertas.length === 0) {
+    return (
+      <Vacio>
+        {vencidos
+          ? "Ningún lote con stock está vencido."
+          : "Ningún lote con stock vence en los próximos días."}
+      </Vacio>
+    )
+  }
   return (
-    <Panel
-      id="titulo-vence"
-      titulo="Vence pronto"
-      contador={
-        alertas.length > 0 && (
-          <Badge variant="secondary" className="tabular-nums">
-            {alertas.length} {alertas.length === 1 ? "lote" : "lotes"}
-          </Badge>
-        )
-      }
-      vacio={
-        alertas.length === 0
-          ? "Ningún lote con stock vence en los próximos días."
-          : undefined
-      }
-    >
-      <ul>
-        {alertas.map((alerta) => (
+    <ul>
+      {alertas.map((alerta) => {
+        const p = productos.get(alerta.producto_id)
+        return (
           <li
             key={alerta.id}
             className="flex items-center justify-between gap-3 border-t px-5 py-3"
           >
-            <span className="text-sm font-medium">{alerta.mensaje}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium">
+                {p?.nombre ?? "Producto no disponible"}
+              </span>
+              <span
+                className={cn(
+                  "block text-xs",
+                  vencidos ? "text-destructive" : "text-muted-foreground",
+                )}
+              >
+                {alerta.fecha_vencimiento
+                  ? `Lote de ${alerta.lote_cantidad} ${p?.unidad ?? ""} · ${
+                      vencidos ? "venció" : "vence"
+                    } el ${fechaCorta(alerta.fecha_vencimiento)}`
+                  : alerta.mensaje}
+              </span>
+            </span>
             <DescartarAlerta
               alerta={alerta}
-              producto={productos.get(alerta.producto_id)?.nombre ?? "producto"}
+              producto={p?.nombre ?? "producto"}
             />
           </li>
-        ))}
-      </ul>
-    </Panel>
+        )
+      })}
+    </ul>
   )
 }

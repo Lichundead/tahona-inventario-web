@@ -225,6 +225,31 @@ def test_superusuario_crea_producto(
     assert r.status_code == 409
 
 
+def test_precio_unitario_por_defecto_editable_y_no_negativo(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    h = superuser_token_headers
+    categoria = create_random_categoria(db)
+    data = {"nombre": random_lower_string(), "categoria_id": str(categoria.id)}
+    r = client.post(f"{API}/productos/", headers=h, json=data)
+    assert r.json()["precio_unitario"] == 0
+    id = r.json()["id"]
+    url = f"{API}/productos/{id}"
+    r = client.patch(url, headers=h, json={"precio_unitario": 15000})
+    assert r.json()["precio_unitario"] == 15000
+    assert client.get(url, headers=h).json()["precio_unitario"] == 15000
+    listado = client.get(f"{API}/productos/", headers=h, params={"limit": 1000})
+    precios = {p["id"]: p["precio_unitario"] for p in listado.json()["data"]}
+    assert precios[id] == 15000
+    assert client.patch(url, headers=h, json={"precio_unitario": -1}).status_code == 422
+    r = client.post(
+        f"{API}/productos/",
+        headers=h,
+        json=data | {"nombre": random_lower_string(), "precio_unitario": -1},
+    )
+    assert r.status_code == 422
+
+
 def test_crear_producto_con_minimo_abre_alerta(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:
@@ -351,7 +376,7 @@ def test_editar_producto_con_campo_nulo_responde_422(
 ) -> None:
     h = superuser_token_headers
     p = create_random_producto(db)
-    for campo in ("categoria_id", "nombre", "stock_minimo"):
+    for campo in ("categoria_id", "nombre", "stock_minimo", "precio_unitario"):
         r = client.patch(f"{API}/productos/{p.id}", headers=h, json={campo: None})
         assert r.status_code == 422, (campo, r.json())
 

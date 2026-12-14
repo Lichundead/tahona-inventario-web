@@ -24,6 +24,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -56,6 +57,10 @@ const formSchema = z.object({
     .number({ error: "Indica un número entero" })
     .int({ message: "Indica un número entero" })
     .min(0, { message: "No puede ser negativo" }),
+  precio_unitario: z
+    .number({ error: "Indica un valor en pesos, sin centavos" })
+    .int({ message: "Indica un valor en pesos, sin centavos" })
+    .min(0, { message: "No puede ser negativo" }),
   alerta_caducidad: z.boolean(),
   categoria_id: z.string().min(1, { message: "Elige una categoría" }),
 })
@@ -82,6 +87,7 @@ const ProductoForm = ({ producto, trigger, onSuccess }: ProductoFormProps) => {
       nombre: producto?.nombre ?? "",
       unidad: producto?.unidad ?? "unidad",
       stock_minimo: producto?.stock_minimo ?? 0,
+      precio_unitario: producto?.precio_unitario ?? 0,
       alerta_caducidad: producto?.alerta_caducidad ?? true,
       categoria_id: producto?.categoria_id ?? "",
     },
@@ -205,6 +211,29 @@ const ProductoForm = ({ producto, trigger, onSuccess }: ProductoFormProps) => {
                   )}
                 />
               </div>
+
+              <FormField
+                control={form.control}
+                name="precio_unitario"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Precio unitario</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min={0}
+                        step={1}
+                        {...field}
+                        onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      Lo que cuesta una unidad, en pesos.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
               <FormField
                 control={form.control}

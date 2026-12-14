@@ -1,5 +1,9 @@
 import { expect, type Page, test } from "@playwright/test"
-import { createProducto, createProductoPorVencer } from "./utils/inventario"
+import {
+  createProducto,
+  createProductoPorVencer,
+  valorInventario,
+} from "./utils/inventario"
 
 async function registrar(
   page: Page,
@@ -15,9 +19,12 @@ async function registrar(
 }
 
 // The panels render once the alertas load, so a count of 0 isn't read while loading
-async function abrirDashboard(page: Page) {
+async function abrirDashboard(page: Page, pestana?: string) {
   await page.goto("/")
-  await expect(page.getByRole("heading", { name: "Qué reponer" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Pendientes" })).toBeVisible()
+  if (pestana) {
+    await page.getByRole("tab", { name: new RegExp(`^${pestana}`) }).click()
+  }
 }
 
 test("Una salida bajo el mínimo abre la alerta y una entrada la cierra", async ({
@@ -30,12 +37,12 @@ test("Una salida bajo el mínimo abre la alerta y una entrada la cierra", async 
   })
   const alerta = page.getByRole("row").filter({ hasText: producto.nombre })
 
-  await abrirDashboard(page)
+  await abrirDashboard(page, "Reponer")
   await expect(alerta).toHaveCount(0)
 
   await registrar(page, "salida", producto.nombre, 8)
   await expect(page.getByText("se generó una alerta")).toBeVisible()
-  await abrirDashboard(page)
+  await abrirDashboard(page, "Reponer")
   await expect(alerta).toContainText("2 de 5 unidad")
   await expect(
     alerta.getByRole("progressbar", { name: `Stock de ${producto.nombre}` }),
@@ -47,7 +54,7 @@ test("Una salida bajo el mínimo abre la alerta y una entrada la cierra", async 
 
   await registrar(page, "entrada", producto.nombre, 10)
   await expect(page.getByText("se cerró su alerta")).toBeVisible()
-  await abrirDashboard(page)
+  await abrirDashboard(page, "Reponer")
   await expect(alerta).toHaveCount(0)
 })
 
@@ -57,7 +64,7 @@ test("Crear un producto con mínimo abre su alerta en el dashboard", async ({
 }) => {
   const { producto } = await createProducto(request, { stock_minimo: 3 })
 
-  await abrirDashboard(page)
+  await abrirDashboard(page, "Reponer")
 
   await expect(
     page.getByRole("row").filter({ hasText: producto.nombre }),
@@ -69,9 +76,9 @@ test("Descarta una alerta de caducidad tras confirmar", async ({
   request,
 }) => {
   const { producto } = await createProductoPorVencer(request)
-  // Solo el panel de caducidad: «Movimientos de hoy» también lista el producto
+  // Solo la pestaña: «Movimientos de hoy» también lista el producto
   const alerta = page
-    .getByRole("region", { name: "Vence pronto" })
+    .getByRole("tabpanel")
     .getByRole("listitem")
     .filter({ hasText: producto.nombre })
   const abrir = alerta.getByRole("button", {
@@ -79,7 +86,7 @@ test("Descarta una alerta de caducidad tras confirmar", async ({
   })
   const dialogo = page.getByRole("dialog")
 
-  await abrirDashboard(page)
+  await abrirDashboard(page, "Por vencer")
   await expect(alerta).toContainText("vence el")
 
   // Cancelar keeps the alert, and focus starts on the safe action
@@ -94,8 +101,35 @@ test("Descarta una alerta de caducidad tras confirmar", async ({
   await expect(page.getByText("descartada")).toBeVisible()
   await expect(alerta).toHaveCount(0)
 
-  await abrirDashboard(page)
+  await abrirDashboard(page, "Por vencer")
   await expect(alerta).toHaveCount(0)
+})
+
+test("Un lote vencido sale en Vencidos y no en Por vencer", async ({
+  page,
+  request,
+}) => {
+  const { producto } = await createProductoPorVencer(request, -2)
+  const alerta = page
+    .getByRole("tabpanel")
+    .getByRole("listitem")
+    .filter({ hasText: producto.nombre })
+
+  await abrirDashboard(page, "Por vencer")
+  await expect(alerta).toHaveCount(0)
+
+  // La tarjeta «Atender» abre la pestaña
+  await page.getByRole("button", { name: /^Vencidos/ }).click()
+  await expect(page.getByRole("tab", { name: /^Vencidos/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  await expect(alerta).toContainText("venció el")
+  await expect(
+    alerta.getByRole("button", {
+      name: `Descartar alerta de ${producto.nombre}`,
+    }),
+  ).toBeVisible()
 })
 
 test("Las alertas de stock mínimo no se pueden descartar", async ({
@@ -104,8 +138,34 @@ test("Las alertas de stock mínimo no se pueden descartar", async ({
 }) => {
   const { producto } = await createProducto(request, { stock_minimo: 3 })
 
-  await abrirDashboard(page)
+  await abrirDashboard(page, "Reponer")
   const alerta = page.getByRole("row").filter({ hasText: producto.nombre })
   await expect(alerta).toContainText("0 de 3 unidad")
   await expect(alerta.getByRole("button", { name: /Descartar/ })).toHaveCount(0)
+})
+
+test("Muestra el valor del inventario y enlaza al catálogo", async ({
+  page,
+  request,
+}) => {
+  await createProducto(request, { precio_unitario: 2500, entrada: 4 })
+  const pesos = new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: "COP",
+    maximumFractionDigits: 0,
+  })
+  const enlace = page.getByRole("link", { name: "Valor del inventario" })
+  const tarjeta = page.getByRole("article").filter({ has: enlace })
+
+  // Otras pruebas crean productos en paralelo: se compara con la API en el
+  // mismo momento y se reintenta si el total cambió entre medias
+  await expect(async () => {
+    await page.goto("/")
+    const esperado = pesos.format(await valorInventario(request))
+    await expect(tarjeta).toContainText(esperado, { timeout: 1000 })
+  }).toPass()
+
+  // El ::after del enlace cubre la tarjeta: un clic en cualquier punto navega
+  await tarjeta.click()
+  await expect(page).toHaveURL(/\/productos$/)
 })

@@ -6,9 +6,11 @@ import {
   TransaccionesService,
   type TransaccionPublic,
 } from "@/client"
+import { pesos } from "@/components/Productos/columns"
 import { categoriasQueryOptions } from "@/components/Productos/ProductoForm"
 import { productosQueryOptions } from "@/components/Transacciones/TransaccionForm"
 import logoUrl from "/assets/images/tahona-logo.webp"
+import { valorFinal } from "./columns"
 import { etiqueta, hoy, limites, mesActual } from "./periodo"
 
 // Lo que llevan el PDF y el Excel, ya calculado: solo los productos con
@@ -22,6 +24,8 @@ export type Informe = {
   desde: Date
   hasta: Date
   totales: { entradas: number; salidas: number; ajustes: number }
+  // Valor de todo el inventario al cierre, no solo de los productos listados
+  valor: number
   productos: (ResumenProducto & { categoria: string; bajo: boolean })[]
   movimientos: Movimiento[]
   dias: { dia: string; entradas: number; salidas: number; ajustes: number }[]
@@ -141,6 +145,7 @@ export async function reunirInforme(
       salidas: cuenta((m) => !m.ajuste && m.cantidad < 0),
       ajustes: cuenta((m) => m.ajuste),
     },
+    valor: resumen.reduce((s, r) => s + valorFinal(r), 0),
     productos: resumen
       .filter((r) => r.entradas || r.salidas || r.ajustes)
       .map((r) => ({
@@ -253,13 +258,22 @@ export async function exportarPdf(informe: Informe) {
   autoTable(doc, {
     ...comun,
     startY: 34,
-    head: [["Entradas", "Salidas", "Ajustes", "Productos con movimiento"]],
+    head: [
+      [
+        "Entradas",
+        "Salidas",
+        "Ajustes",
+        "Productos con movimiento",
+        "Valor al cierre",
+      ],
+    ],
     body: [
       [
         totales.entradas,
         totales.salidas,
         totales.ajustes,
         informe.productos.length,
+        pesos.format(informe.valor),
       ],
     ],
     headStyles: { fillColor: "#ffffff", textColor: SECUNDARIO, fontSize: 8 },
@@ -349,7 +363,7 @@ export async function exportarPdf(informe: Informe) {
   y = finDe() + 6
 
   seccion("2. Resumen por producto")
-  const estado = 8
+  const estado = 9
   autoTable(doc, {
     ...comun,
     startY: y,
@@ -362,6 +376,7 @@ export async function exportarPdf(informe: Informe) {
         "Salidas",
         "Ajustes",
         "Final",
+        "Valor final",
         "Mínimo",
         "Estado",
       ],
@@ -374,6 +389,7 @@ export async function exportarPdf(informe: Informe) {
       conSigno(-p.salidas),
       conSigno(p.ajustes),
       p.stock_final,
+      p.precio_unitario ? pesos.format(valorFinal(p)) : "Sin precio",
       p.stock_minimo,
       p.bajo ? "Stock bajo" : "OK",
     ]),
@@ -384,9 +400,10 @@ export async function exportarPdf(informe: Informe) {
       5: num,
       6: { ...num, fontStyle: "bold" },
       7: num,
+      8: num,
     },
     didParseCell: (celda) => {
-      alinear([2, 3, 4, 5, 6, 7])(celda)
+      alinear([2, 3, 4, 5, 6, 7, 8])(celda)
       const { section, column, cell } = celda
       if (section === "body" && column.index === estado && cell.raw !== "OK") {
         cell.styles.textColor = ROJO
@@ -474,6 +491,7 @@ export async function exportarExcel(informe: Informe) {
       "Salidas",
       "Ajustes",
       "Final",
+      "Valor final",
       "Mínimo",
       "Estado",
     ]),
@@ -486,6 +504,10 @@ export async function exportarExcel(informe: Informe) {
       numero(p.salidas),
       numero(p.ajustes),
       { ...numero(p.stock_final), fontWeight: "bold" as const },
+      // Sin precio, la celda queda vacía en vez de un 0 que parece un dato
+      p.precio_unitario
+        ? { ...numero(valorFinal(p)), format: '"$" #,##0' }
+        : null,
       numero(p.stock_minimo),
       p.bajo
         ? { value: "Stock bajo", textColor: ROJO, fontWeight: "bold" as const }
@@ -503,6 +525,11 @@ export async function exportarExcel(informe: Informe) {
     ["Incluye", "Solo productos con movimientos en el periodo"],
     ["Cantidad", "Positiva = entra a la bodega · negativa = sale"],
     ["Ajuste", "Sí = corrección de un conteo, no un movimiento real"],
+    ["Valor al cierre", pesos.format(informe.valor)],
+    [
+      "Valor final",
+      "Stock final × precio unitario de hoy (no el del periodo). Vacío = sin precio",
+    ],
   ].map(([clave, valor]) => [
     { value: clave, fontWeight: "bold" as const, backgroundColor: "#f4efe8" },
     { value: valor },
@@ -520,7 +547,7 @@ export async function exportarExcel(informe: Informe) {
     {
       data: resumen,
       sheet: "Resumen por producto",
-      columns: [30, 16, 9, 10, 10, 10, 10, 10, 10, 12].map((width) => ({
+      columns: [30, 16, 9, 10, 10, 10, 10, 10, 14, 10, 12].map((width) => ({
         width,
       })),
       stickyRowsCount: 1,

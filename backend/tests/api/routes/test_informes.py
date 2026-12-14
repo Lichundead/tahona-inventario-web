@@ -61,7 +61,7 @@ def test_resumen_cuadra_con_el_stock(
     client: TestClient, normal_user_token_headers: dict[str, str], db: Session
 ) -> None:
     h = normal_user_token_headers
-    p = create_random_producto(db)
+    p = create_random_producto(db, precio_unitario=2500)
     mover(db, p, ENTRADA, 10, DIA - timedelta(days=1))
     mover(db, p, ENTRADA, 5, DIA + timedelta(hours=1))
     mover(db, p, SALIDA, 3, DIA + timedelta(hours=2))
@@ -76,6 +76,7 @@ def test_resumen_cuadra_con_el_stock(
     assert fila["ajustes"] == -1
     assert fila["stock_final"] == 11
     assert fila["stock_minimo"] == p.stock_minimo
+    assert fila["precio_unitario"] == 2500
 
     hasta_hoy = resumen(client, h, p.id, DIA, datetime.now(UTC) + timedelta(minutes=1))
     r = client.get(f"{API}/productos/{p.id}", headers=h)

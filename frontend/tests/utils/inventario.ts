@@ -32,7 +32,12 @@ async function superuserToken(request: APIRequestContext): Promise<string> {
 // Creates a categoria and a producto through the API, as the first superuser
 export async function createProducto(
   request: APIRequestContext,
-  { stock_minimo = 0, entrada = 0 } = {},
+  {
+    stock_minimo = 0,
+    entrada = 0,
+    precio_unitario = 0,
+    nombre = `Producto ${random()}`,
+  } = {},
 ) {
   const token = await superuserToken(request)
   const categoria = await call(
@@ -45,8 +50,9 @@ export async function createProducto(
     request,
     "/productos/",
     {
-      nombre: `Producto ${random()}`,
+      nombre,
       stock_minimo,
+      precio_unitario,
       alerta_caducidad: false,
       categoria_id: categoria.id,
     },
@@ -63,6 +69,20 @@ export async function createProducto(
   return { producto, categoria }
 }
 
+// Suma precio × stock de todo el catálogo, como el indicador del dashboard
+export async function valorInventario(request: APIRequestContext) {
+  const token = await superuserToken(request)
+  const r = await request.get(`${api}/productos/?limit=1000`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const { data } = await r.json()
+  return data.reduce(
+    (s: number, p: { precio_unitario: number; stock: number }) =>
+      s + p.precio_unitario * p.stock,
+    0,
+  )
+}
+
 // Same as createProducto, but its entradas ask for the batch expiry date
 export async function createProductoConCaducidad(request: APIRequestContext) {
   const { producto: creado, categoria } = await createProducto(request)
@@ -77,11 +97,17 @@ export async function createProductoConCaducidad(request: APIRequestContext) {
   return { producto, categoria, token }
 }
 
-// Creates a producto with a batch that expires tomorrow, so the API opens a caducidad alerta
-export async function createProductoPorVencer(request: APIRequestContext) {
+// Creates a producto with a batch that expires in `dias` days (tomorrow by
+// default; negative means already expired), so the API opens a caducidad alerta
+export async function createProductoPorVencer(
+  request: APIRequestContext,
+  dias = 1,
+) {
   const { producto, categoria, token } =
     await createProductoConCaducidad(request)
-  const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const vence = new Date(Date.now() + dias * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
   await call(
     request,
     "/transacciones/",
@@ -89,7 +115,7 @@ export async function createProductoPorVencer(request: APIRequestContext) {
       producto_id: producto.id,
       tipo: "entrada",
       cantidad: 3,
-      fecha_vencimiento: manana,
+      fecha_vencimiento: vence,
     },
     token,
   )

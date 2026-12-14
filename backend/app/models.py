@@ -116,6 +116,9 @@ class ProductoBase(SQLModel):
     # "bulto", "botella", "unidad"
     unidad: str = Field(default="unidad", min_length=1, max_length=50)
     stock_minimo: int = Field(default=0, ge=0)
+    # Costo de una unidad, en pesos colombianos sin centavos. El valor en bodega
+    # (precio_unitario × stock) lo calcula el frontend
+    precio_unitario: int = Field(default=0, ge=0)
     # Si es True, cada entrada exige fecha_vencimiento y el lote puede generar
     # una alerta de caducidad (RF-023)
     alerta_caducidad: bool = True
@@ -131,6 +134,7 @@ class ProductoUpdate(SQLModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=255)
     unidad: str | None = Field(default=None, min_length=1, max_length=50)
     stock_minimo: int | None = Field(default=None, ge=0)
+    precio_unitario: int | None = Field(default=None, ge=0)
     alerta_caducidad: bool | None = None
     categoria_id: uuid.UUID | None = None
 
@@ -250,6 +254,10 @@ class AlertaPublic(SQLModel):
     fecha_cierre: datetime | None
     producto_id: uuid.UUID
     transaccion_id: uuid.UUID | None
+    # Solo en las de caducidad: el lote al que avisa. Con la fecha, el frontend
+    # separa los lotes vencidos de los que están por vencer
+    fecha_vencimiento: date | None = None
+    lote_cantidad: int | None = None
 
 
 class AlertasPublic(SQLModel):
@@ -285,6 +293,8 @@ class ResumenProducto(SQLModel):
     ajustes: int
     stock_final: int
     stock_minimo: int
+    # Precio de hoy, no el del periodo: el valor final es una aproximación
+    precio_unitario: int
 
 
 class ResumenPublic(SQLModel):

@@ -29,6 +29,38 @@ test("Marca los productos bajo el stock mínimo", async ({ page, request }) => {
   await expect(await findRow(page, producto.nombre)).toContainText("Stock bajo")
 })
 
+test("Muestra el valor de cada producto y el total filtrado", async ({
+  page,
+  request,
+}) => {
+  const grupo = `Valor ${Math.random().toString(36).substring(7)}`
+  const { producto: harina } = await createProducto(request, {
+    nombre: `${grupo} harina`,
+    precio_unitario: 2500,
+    entrada: 4,
+  })
+  await createProducto(request, {
+    nombre: `${grupo} azucar`,
+    precio_unitario: 1000,
+    entrada: 3,
+  })
+  const { producto: sal } = await createProducto(request, {
+    nombre: `${grupo} sal`,
+    entrada: 5,
+  })
+
+  await page.goto("/productos")
+  await page.getByLabel("Buscar producto").fill(grupo)
+
+  const conPrecio = await findRow(page, harina.nombre)
+  await expect(conPrecio).toContainText("$ 2.500")
+  await expect(conPrecio).toContainText("$ 10.000")
+  await expect(await findRow(page, sal.nombre)).toContainText("Sin precio")
+  const total = page.getByRole("status").filter({ hasText: "Valor en bodega" })
+  await expect(total).toContainText("$ 13.000")
+  await expect(total).toContainText("1 producto sin precio")
+})
+
 test.describe("Gestión de productos (superusuario)", () => {
   test("Crea un producto desde el formulario", async ({ page, request }) => {
     const { categoria } = await createProducto(request)
@@ -41,12 +73,46 @@ test.describe("Gestión de productos (superusuario)", () => {
     await page.getByRole("option", { name: categoria.nombre }).click()
     await page.getByLabel("Unidad").fill("bulto")
     await page.getByLabel("Stock mínimo").fill("4")
+    await page.getByLabel("Precio unitario").fill("15000")
     await page.getByRole("button", { name: "Guardar" }).click()
 
     await expect(page.getByText("Producto creado")).toBeVisible()
-    const row = await findRow(page, nombre)
+    // Search instead of findRow: the list refetches after creating, and paging stale data skips the new row
+    await page.getByRole("searchbox", { name: "Buscar producto" }).fill(nombre)
+    const row = page.getByRole("row").filter({ hasText: nombre })
     await expect(row).toContainText("0 bulto")
     await expect(row).toContainText("Stock bajo")
+    await row.getByRole("button", { name: `Acciones de ${nombre}` }).click()
+    await page.getByRole("menuitem", { name: "Editar" }).click()
+    await expect(page.getByLabel("Precio unitario")).toHaveValue("15000")
+  })
+
+  test("Edita el precio unitario de un producto", async ({ page, request }) => {
+    const { producto } = await createProducto(request, {
+      precio_unitario: 2500,
+    })
+    const editar = async () => {
+      const row = await findRow(page, producto.nombre)
+      await row
+        .getByRole("button", { name: `Acciones de ${producto.nombre}` })
+        .click()
+      await page.getByRole("menuitem", { name: "Editar" }).click()
+    }
+
+    await page.goto("/productos")
+    await editar()
+    const precio = page.getByLabel("Precio unitario")
+    await expect(precio).toHaveValue("2500")
+    await precio.fill("-1")
+    await precio.blur()
+    await expect(page.getByText("No puede ser negativo")).toBeVisible()
+    await precio.fill("3000")
+    await page.getByRole("button", { name: "Guardar" }).click()
+
+    await expect(page.getByText("Producto actualizado")).toBeVisible()
+    await page.reload()
+    await editar()
+    await expect(page.getByLabel("Precio unitario")).toHaveValue("3000")
   })
 
   test("Edita el stock mínimo de un producto", async ({ page, request }) => {
@@ -125,7 +191,12 @@ test.describe("Categorías (superusuario)", () => {
     await page.getByRole("button", { name: "Guardar" }).click()
 
     await expect(page.getByText("Producto creado")).toBeVisible()
-    await expect(await findRow(page, producto)).toContainText(categoria)
+    await page
+      .getByRole("searchbox", { name: "Buscar producto" })
+      .fill(producto)
+    await expect(
+      page.getByRole("row").filter({ hasText: producto }),
+    ).toContainText(categoria)
   })
 
   test("Renombra una categoría", async ({ page, request }) => {

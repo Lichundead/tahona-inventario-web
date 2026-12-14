@@ -54,6 +54,10 @@ doppler run -- uv run alembic upgrade head
 
 Revisa el archivo que se crea en `backend/app/alembic/versions/` y súbelo con el resto del cambio. `prestart.sh` también ejecuta `alembic upgrade head`.
 
+- **Al cambiar de rama.** Tu base local no se migra sola: después de traer una rama con migraciones nuevas, corre `doppler run -- uv run alembic upgrade head`. Si vuelves a una rama que no tiene esa migración, Alembic no reconoce la revisión de tu base y falla al migrar (la app sigue funcionando). Antes de cambiar, baja con `alembic downgrade <revisión de esa rama>`, o vuelve a la rama que tiene la migración.
+- **Dos migraciones en paralelo.** Si dos ramas crean una migración a partir de la misma revisión, al fusionar las dos quedan dos "heads" y `alembic upgrade head` falla, también en el despliegue (se detiene antes de desplegar, sin tocar la base). La segunda rama en fusionarse cambia el `down_revision` de su migración por la revisión de la primera. `alembic heads` muestra cuántas hay.
+- **Columnas nuevas en tablas con datos.** Dales un `server_default` en la migración (por ejemplo `precio_unitario` con `'0'`), así las filas existentes quedan con un valor y el código anterior sigue insertando mientras termina el despliegue.
+
 ## Pruebas del backend
 
 `backend/scripts/test.sh` corre pytest con cobertura y deja el informe en `backend/htmlcov/index.html`. Las pruebas vacían la base de datos a la que apunten (ver el aviso del README).
@@ -65,6 +69,32 @@ doppler run -- docker compose exec backend bash scripts/tests-start.sh -x
 ```
 
 `scripts/test.sh`, en la carpeta principal, construye el stack, corre las pruebas dentro y al final ejecuta `docker compose down -v`, que borra el volumen de la base de datos local con todos sus datos.
+
+## Pruebas en una base desechable
+
+Las pruebas del backend vacían la base a la que apuntan, y Doppler `dev` envía correos reales por Zoho. Para no tocar tu base de desarrollo ni mandar correos, usa un PostgreSQL aparte en el puerto 5433 y deja `SMTP_HOST` vacío:
+
+```bash
+docker run -d --rm --name tahona-pruebas -e POSTGRES_PASSWORD=pruebas -e POSTGRES_DB=app -p 5433:5432 postgres:18
+cd backend
+export DATABASE_URL=postgresql://postgres:pruebas@localhost:5433/app
+doppler run -- env DATABASE_URL=$DATABASE_URL SMTP_HOST= uv run alembic upgrade head
+doppler run -- env DATABASE_URL=$DATABASE_URL SMTP_HOST= uv run pytest
+```
+
+`env` va dentro de `doppler run` para que esos dos valores ganen a los de Doppler. Con `SMTP_HOST` vacío, `test_recovery_password_user_not_exits` falla con 503 porque no hay correo configurado; es lo esperado.
+
+Para las pruebas end-to-end con esa misma base:
+
+```bash
+# en backend/: datos iniciales (pytest los borra) y backend sin correo
+doppler run -- env DATABASE_URL=$DATABASE_URL uv run python app/initial_data.py
+doppler run -- env DATABASE_URL=$DATABASE_URL FASTAPI_ENV=development SMTP_HOST= uv run fastapi run app/main.py --port 8000
+# en frontend/, en otra terminal
+VITE_API_URL=http://localhost:8000 doppler run --preserve-env -- bunx playwright test
+```
+
+`FASTAPI_ENV=development` activa las rutas privadas que usan las pruebas para crear usuarios. `fastapi run` no recarga el código: reinícialo después de cambiar el backend. Las dos pruebas de `reset-password.spec.ts` fallan porque buscan el correo en Mailpit. Al terminar: `docker stop tahona-pruebas`, que borra el contenedor y sus datos.
 
 ## Carga inicial desde Excel
 

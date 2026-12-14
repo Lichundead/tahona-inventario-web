@@ -9,7 +9,9 @@ import Categorias from "@/components/Productos/Categorias"
 import {
   columns,
   type ProductoTableData,
+  pesos,
   stockBajo,
+  valor,
 } from "@/components/Productos/columns"
 import ProductoForm, {
   categoriasQueryOptions,
@@ -81,6 +83,9 @@ function ProductosTableContent() {
       (categoria === TODAS || p.categoria_id === categoria) &&
       p.nombre.toLocaleLowerCase("es").includes(buscado),
   )
+  // Suma todas las filas filtradas, no solo la página que se ve
+  const total = filas.reduce((suma, p) => suma + valor(p), 0)
+  const sinPrecio = filas.filter((p) => !p.precio_unitario).length
 
   const filtros = [
     { activo: !soloBajo, etiqueta: "Todos", elegir: () => setSoloBajo(false) },
@@ -148,6 +153,24 @@ function ProductosTableContent() {
         </span>
       </div>
       <DataTable columns={columns} data={filas} />
+      <div
+        role="status"
+        className="flex flex-wrap items-baseline justify-end gap-x-3 border-t px-5 py-3 text-sm"
+      >
+        {sinPrecio > 0 && (
+          <span className="text-muted-foreground">
+            {sinPrecio === 1
+              ? "1 producto sin precio"
+              : `${sinPrecio} productos sin precio`}
+          </span>
+        )}
+        <span>
+          Valor en bodega:{" "}
+          <span className="font-semibold tabular-nums">
+            {pesos.format(total)}
+          </span>
+        </span>
+      </div>
     </section>
   )
 }
