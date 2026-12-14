@@ -9,14 +9,45 @@ import { randomEmail, randomPassword } from "./utils/random"
 import { logInUser } from "./utils/user"
 
 async function elegirProducto(page: Page, nombre: string) {
-  await page.getByRole("combobox", { name: "Producto" }).click()
-  // Keyboard, not click: in a long Radix list the click sometimes lands mid-scroll and selects nothing
-  await page.getByRole("option", { name: nombre }).focus()
-  await page.keyboard.press("Enter")
-  await expect(page.getByRole("combobox", { name: "Producto" })).toContainText(
-    nombre,
-  )
+  const campo = page.getByRole("combobox", { name: "Producto" })
+  await campo.fill(nombre)
+  await page.getByRole("option", { name: nombre }).click()
+  await expect(campo).toHaveValue(nombre)
 }
+
+test("Busca el producto por su categoría y lo elige con el teclado", async ({
+  page,
+  request,
+}) => {
+  const { producto, categoria } = await createProducto(request, { entrada: 2 })
+  const { producto: otro } = await createProducto(request)
+
+  await page.goto("/salidas")
+  const campo = page.getByRole("combobox", { name: "Producto" })
+  // En minúsculas y sin el prefijo: basta con una parte del nombre de la categoría
+  await campo.fill(categoria.nombre.toLowerCase().replace("categoria ", ""))
+  await expect(page.getByRole("option")).toHaveCount(1)
+  await expect(page.getByRole("option")).toContainText(producto.nombre)
+  await expect(page.getByRole("option", { name: otro.nombre })).toHaveCount(0)
+
+  await campo.press("Enter")
+  await expect(campo).toHaveValue(producto.nombre)
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await expect(page.getByText("Hay 2 unidad")).toBeVisible()
+
+  await campo.fill("no existe ningun producto asi")
+  await expect(
+    page.getByText("Ningún producto ni proveedor coincide"),
+  ).toBeVisible()
+  // Escape vuelve al producto elegido
+  await campo.press("Escape")
+  await expect(campo).toHaveValue(producto.nombre)
+  // Desde «Reponer» del dashboard el producto llega ya elegido
+  await page.goto(`/entradas?producto=${producto.id}`)
+  await expect(page.getByRole("combobox", { name: "Producto" })).toHaveValue(
+    producto.nombre,
+  )
+})
 
 test("Registra una entrada y actualiza el stock", async ({ page, request }) => {
   const { producto } = await createProducto(request, { entrada: 2 })

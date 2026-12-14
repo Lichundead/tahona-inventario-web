@@ -21,18 +21,12 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
 import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 import { cantidadConSigno, fechaCorta, fechaMovimiento } from "./formato"
+import ProductoBuscador from "./ProductoBuscador"
 
 // Misma clave que la página de productos y el dashboard, así comparten la caché
 export const productosQueryOptions = {
@@ -222,7 +216,13 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
         </h2>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5">
+          <form
+            onSubmit={form.handleSubmit(onSubmit)}
+            // Valida zod con sus mensajes; required queda solo para anunciar
+            // los campos obligatorios
+            noValidate
+            className="grid gap-5"
+          >
             {recientes.length > 0 && (
               <fieldset className="grid gap-2">
                 <legend className="mb-2 text-xs font-semibold text-muted-foreground">
@@ -261,32 +261,24 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
               name="producto_id"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Producto *</FormLabel>
-                  <Select
-                    onValueChange={field.onChange}
-                    value={field.value}
-                    disabled={loadingProductos}
-                  >
-                    <FormControl>
-                      <SelectTrigger className="w-full">
-                        <SelectValue
-                          placeholder={
-                            loadingProductos
-                              ? "Cargando productos..."
-                              : "Selecciona un producto"
-                          }
-                        />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {productosResponse?.data.map((producto) => (
-                        <SelectItem key={producto.id} value={producto.id}>
-                          {producto.nombre} — Stock: {producto.stock ?? 0}{" "}
-                          {producto.unidad ?? ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormLabel>
+                    Producto <span aria-hidden="true">*</span>
+                  </FormLabel>
+                  <FormControl>
+                    <ProductoBuscador
+                      productos={productosResponse?.data ?? []}
+                      value={field.value}
+                      onChange={field.onChange}
+                      disabled={loadingProductos}
+                      required
+                      className="pointer-coarse:h-12"
+                      placeholder={
+                        loadingProductos
+                          ? "Cargando productos..."
+                          : "Producto o proveedor"
+                      }
+                    />
+                  </FormControl>
                   {productoSeleccionado && (
                     <FormDescription className="flex items-center gap-2">
                       <span>
@@ -310,7 +302,9 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
                 name="cantidad"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Cantidad *</FormLabel>
+                    <FormLabel>
+                      Cantidad <span aria-hidden="true">*</span>
+                    </FormLabel>
                     <div className="relative">
                       <FormControl>
                         <Input
@@ -318,7 +312,8 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
                           inputMode="numeric"
                           min={1}
                           step={1}
-                          className="pr-14 text-base font-semibold tabular-nums"
+                          required
+                          className="pr-14 text-base font-semibold tabular-nums pointer-coarse:h-12"
                           {...field}
                           onChange={(event) =>
                             field.onChange(event.target.valueAsNumber)
@@ -342,9 +337,16 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
                   name="fecha_vencimiento"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Fecha de vencimiento *</FormLabel>
+                      <FormLabel>
+                        Fecha de vencimiento <span aria-hidden="true">*</span>
+                      </FormLabel>
                       <FormControl>
-                        <Input type="date" {...field} />
+                        <Input
+                          type="date"
+                          required
+                          className="pointer-coarse:h-12"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -360,7 +362,11 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
                 <FormItem>
                   <FormLabel>Observaciones</FormLabel>
                   <FormControl>
-                    <Input placeholder={texto.nota} {...field} />
+                    <Input
+                      placeholder={texto.nota}
+                      className="pointer-coarse:h-12"
+                      {...field}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
