@@ -16,7 +16,7 @@ Instala estas herramientas una sola vez. Después de instalar cada una, cierra y
 
 No hace falta instalar Python ni PostgreSQL por separado: uv descarga el Python correcto y Docker trae la base de datos. En macOS, `brew install docker` solo instala el comando `docker`, sin Compose ni el motor; usa Docker Desktop u OrbStack.
 
-Para Doppler también necesitas una cuenta con acceso al proyecto `tahona-inventario`. Pide la invitación antes de empezar.
+Doppler pide iniciar sesión con la cuenta que tiene el proyecto `tahona-inventario`.
 
 ## Configuración inicial
 
@@ -39,7 +39,7 @@ Esto se hace una vez, después de clonar.
 
    Los secretos del backend y de Docker están en Doppler, en la configuración `dev`, así que la carpeta principal no tiene `.env`. `doppler setup` conecta esta carpeta y todas sus subcarpetas, `backend/` incluida. El `.env` del frontend sigue siendo un archivo porque no tiene secretos; no se sube a GitHub. En PowerShell, usa `copy` en lugar de `cp`.
 
-   Desde aquí, todo comando que use el backend, la base de datos o Docker va con `doppler run --` delante. Sin eso, el backend no encuentra la configuración. Para cambiar un valor usa `doppler secrets set`, pero ten en cuenta que `dev` es compartida: el cambio le llega a todo el equipo.
+   Desde aquí, todo comando que use el backend, la base de datos o Docker va con `doppler run --` delante. Sin eso, el backend no encuentra la configuración. Para cambiar un valor usa `doppler secrets set`.
 
 3. Arranca la base de datos y el servidor de correo de prueba. Abre Docker Desktop u OrbStack antes, porque el motor tiene que estar corriendo:
 
@@ -104,7 +104,7 @@ Más detalles (todo en Docker, migraciones, plantillas de correo, prek) en [deve
 
 Pruebas del backend: `cd backend && doppler run -- uv run bash scripts/test.sh` (sin bash: `cd backend && doppler run -- uv run pytest`).
 
-> **Cuidado:** las pruebas del backend usan la misma base de datos que la aplicación, la de `DATABASE_URL` en Doppler. Al correrlas se borran **todos** los usuarios, categorías, productos, movimientos y alertas de tu base de desarrollo. Eso incluye al usuario administrador: para volver a entrar, corre `doppler run -- uv run python app/initial_data.py` en `backend/`, que lo crea de nuevo. Nunca las corras contra una base compartida o con datos que quieras conservar. Para usar otra base, pásala con `--preserve-env` como en el ejemplo de "Sin Docker", o usa la base desechable de [development.md](development.md#pruebas-en-una-base-desechable).
+> **Cuidado:** las pruebas del backend usan la misma base de datos que la aplicación, la de `DATABASE_URL` en Doppler. Al correrlas se borran **todos** los usuarios, categorías, productos, movimientos y alertas de tu base de desarrollo. Eso incluye al usuario administrador: para volver a entrar, corre `doppler run -- uv run python app/initial_data.py` en `backend/`, que lo crea de nuevo. Nunca las corras contra una base con datos que quieras conservar, y menos contra la de producción. Para usar otra base, pásala con `--preserve-env` como en el ejemplo de "Sin Docker", o usa la base desechable de [development.md](development.md#pruebas-en-una-base-desechable).
 
 Pruebas del frontend (end-to-end, con Playwright):
 
@@ -114,13 +114,11 @@ Pruebas del frontend (end-to-end, con Playwright):
 
 Las pruebas end-to-end no borran nada, pero dejan en la base de datos los usuarios, categorías y productos que crean. Las de recuperar contraseña (`frontend/tests/reset-password.spec.ts`) buscan el correo en Mailpit, así que fallan mientras `dev` envíe por Zoho.
 
-## Trabajo en equipo
+## Ramas y PR
 
-El trabajo pendiente está repartido en [`tasks/plan.md`](tasks/plan.md), en la sección "Reparto del equipo": quién hace cada tarea y las reglas para no pisarse. El detalle de cada tarea, con sus criterios de aceptación, está en [`tasks/todo.md`](tasks/todo.md).
+`main` es producción: cada push a `main` despliega (ver [deployment.md](deployment.md)). Por eso los cambios van en una rama desde `main`, por ejemplo `feat/valor-unitario`, y entran con un PR, que corre las pruebas del backend y las de Playwright antes de fusionar.
 
-- Una rama y un PR por tarea, creados desde `main`, por ejemplo `feat/t04-entradas`. Antes de abrir el PR: `git pull --rebase origin main`.
-- Si hay conflicto en `frontend/src/client/`, no lo resuelvas a mano: quédate con la versión de `main` y vuelve a correr `bash scripts/generate-client.sh`.
-- Al terminar una tarea, marca sus casillas en `tasks/todo.md` dentro del mismo PR.
+Si dos ramas cambian la API y hay conflicto en `frontend/src/client/`, no lo resuelvas a mano: quédate con la versión de `main` y vuelve a correr `doppler run -- bash scripts/generate-client.sh`.
 
 ## Problemas frecuentes
 
@@ -150,11 +148,12 @@ El trabajo pendiente está repartido en [`tasks/plan.md`](tasks/plan.md), en la 
 | Componentes de cada página (por ejemplo, las columnas de la tabla de productos) | `frontend/src/components/<Dominio>/`, como `frontend/src/components/Productos/` |
 | Pruebas end-to-end | `frontend/tests/` |
 | Función de las pruebas end-to-end que crea categorías, productos y entradas por la API | `frontend/tests/utils/inventario.ts` |
-| Plan, reparto del equipo y lista de tareas | `tasks/plan.md`, `tasks/todo.md` |
+| Plan y tareas del desarrollo inicial (noviembre de 2026) | `tasks/plan.md`, `tasks/todo.md` |
 
-## Decisiones respecto a la propuesta
+## Reglas de negocio
 
-- RT-01: la plantilla ya no usa Copier, así que se copió con "Use this template".
+Los códigos (RN-03, RF-023, CA-10…) vienen de la propuesta original del proyecto, que no está en el repositorio. Los comentarios del código y las pruebas los citan.
+
 - RN-03: las cantidades siguen siendo enteras. Cada producto tiene un campo `unidad` (bulto, botella, unidad) para saber qué se cuenta.
 - RF-019 y CA-10: la Tabla 14 de la propuesta trata el ajuste como un tercer tipo de transacción. Aquí un ajuste es una entrada o salida con `es_ajuste = true`, que solo registra el superusuario, y su cantidad siempre es positiva.
 - RF-023: cada producto tiene `alerta_caducidad`, activada por defecto, y con ella cada entrada exige `fecha_vencimiento`. Cuando un lote vence en `DIAS_AVISO_CADUCIDAD` días o menos (5 por defecto, en Doppler) y el producto tiene stock, se genera una alerta de caducidad, una sola por lote. Se revisa al consultar `/alertas`, después de cada movimiento y al editar el producto. La alerta se cierra cuando el producto se queda sin stock o cuando se le desactiva `alerta_caducidad`, no al pasar la fecha. Un lote cuya alerta ya se cerró no vuelve a avisar, ni siquiera si se reactiva `alerta_caducidad`. Los ajustes no llevan fecha de vencimiento, así que no generan alertas de lote. `GET /alertas` devuelve la fecha y la cantidad del lote de cada alerta, y el dashboard pone en la pestaña Vencidos los lotes cuya fecha es anterior a hoy, con la fecha local del navegador; el resto va en Por vencer. El "hoy" con que el backend genera las alertas se calcula en UTC: en Colombia, a partir de las 19:00 ya cuenta el día siguiente, así que el aviso puede llegar unas horas antes. No se sabe qué lote consumió cada salida, así que la alerta usa el stock total del producto.
