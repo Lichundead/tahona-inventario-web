@@ -1,6 +1,8 @@
 import uuid
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -30,7 +32,7 @@ def mover(
     vence_en_dias: int | None = None,
 ) -> None:
     vence = (
-        get_datetime_utc().date() + timedelta(days=vence_en_dias)
+        crud.hoy() + timedelta(days=vence_en_dias)
         if vence_en_dias is not None
         else None
     )
@@ -188,3 +190,14 @@ def test_descartar_alerta_de_caducidad(
 
     r = client.post(f"{API}/alertas/{uuid.uuid4()}/cerrar", headers=h)
     assert r.status_code == 404
+
+
+def test_hoy_es_el_dia_de_colombia(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 20:00 en Bogotá es la 01:00 UTC del día siguiente
+    class Reloj(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> Any:
+            return datetime(2026, 12, 16, 1, 0, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr(crud, "datetime", Reloj)
+    assert crud.hoy() == date(2026, 12, 15)
