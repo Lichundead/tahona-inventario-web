@@ -6,7 +6,7 @@ StockInsuficiente hacia abajo está el dominio de inventario.
 """
 
 import uuid
-from datetime import timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlmodel import Session, case, col, func, or_, select
@@ -147,6 +147,19 @@ def sincronizar_alerta_stock(*, session: Session, producto: Producto) -> None:
         session.add(activa)
 
 
+# Colombia no cambia de hora en el año (UTC-5): un desfase fijo no depende de que
+# el servidor tenga la base de zonas horarias.
+# shortcut: zona fija de la pastelería; si la app se usa en otro país, pasarla a
+# settings
+COLOMBIA = timezone(timedelta(hours=-5))
+
+
+def hoy() -> date:
+    """El día de hoy en la pastelería. En UTC, a las 19:00 de Bogotá ya es el
+    día siguiente."""
+    return datetime.now(COLOMBIA).date()
+
+
 def sincronizar_alertas_caducidad(
     *, session: Session, producto_id: uuid.UUID | None = None
 ) -> None:
@@ -165,7 +178,7 @@ def sincronizar_alertas_caducidad(
     total del producto, no el del lote. Lo único seguro es que, si el stock
     llega a 0, los lotes anteriores ya no existen: esos no vuelven a avisar."""
     stock = stock_por_producto()
-    limite = get_datetime_utc().date() + timedelta(days=settings.DIAS_AVISO_CADUCIDAD)
+    limite = hoy() + timedelta(days=settings.DIAS_AVISO_CADUCIDAD)
     # Lotes que ya tienen alerta, activa o cerrada, para que una alerta
     # descartada no vuelva a salir
     avisados = select(Alerta.transaccion_id).where(
