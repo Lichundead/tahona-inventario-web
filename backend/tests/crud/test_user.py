@@ -1,8 +1,14 @@
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
 from fastapi.encoders import jsonable_encoder
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlmodel import Session
 
 from app import crud
+from app.core import security
 from app.core.security import verify_password
 from app.models import User, UserCreate, UserUpdate
 from tests.utils.utils import random_email, random_lower_string
@@ -128,3 +134,24 @@ def test_authenticate_user_with_bcrypt_upgrades_to_argon2(db: Session) -> None:
     assert verified
     # Should not need another update since it's already argon2
     assert updated_hash is None
+
+
+def test_como_mucho_dos_hashes_a_la_vez(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Cada hash real ocupa 64 MiB: más de dos a la vez arriesga la memoria
+    activos = pico = 0
+    cerrojo = threading.Lock()
+
+    def hash_lento(*_: str) -> tuple[bool, None]:
+        nonlocal activos, pico
+        with cerrojo:
+            activos += 1
+            pico = max(pico, activos)
+        time.sleep(0.05)
+        with cerrojo:
+            activos -= 1
+        return True, None
+
+    monkeypatch.setattr(security.password_hash, "verify_and_update", hash_lento)
+    with ThreadPoolExecutor(8) as hilos:
+        list(hilos.map(lambda _: verify_password("x", "y"), range(8)))
+    assert pico == 2

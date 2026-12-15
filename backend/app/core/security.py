@@ -1,3 +1,4 @@
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -15,6 +16,12 @@ password_hash = PasswordHash(
     )
 )
 
+
+# Cada hash Argon2 ocupa 64 MiB mientras dura (m=65536). Sin tope, ~8 logins
+# fallidos a la vez pasan de los 500 MiB de la réplica y la plataforma la mata.
+# shortcut: los demás esperan en su hilo, así que una avalancha de logins frena
+# también las otras rutas (no tumba la réplica); si pasa, limitar en Cloudflare
+_hashes = threading.BoundedSemaphore(2)
 
 ALGORITHM = "HS256"
 
@@ -38,8 +45,10 @@ def create_access_token(
 def verify_password(
     plain_password: str, hashed_password: str
 ) -> tuple[bool, str | None]:
-    return password_hash.verify_and_update(plain_password, hashed_password)
+    with _hashes:
+        return password_hash.verify_and_update(plain_password, hashed_password)
 
 
 def get_password_hash(password: str) -> str:
-    return password_hash.hash(password)
+    with _hashes:
+        return password_hash.hash(password)

@@ -230,8 +230,11 @@ def _cargar(
     for grupo in (nuevas.values(), productos.values(), lotes):
         session.add_all(grupo)
         session.flush()
+    # Con mínimo 0 nunca hay alerta de stock (el stock no baja de 0): se ahorran
+    # dos consultas por producto
     for producto in productos.values():
-        crud.sincronizar_alerta_stock(session=session, producto=producto)
+        if producto.stock_minimo > 0:
+            crud.sincronizar_alerta_stock(session=session, producto=producto)
     crud.sincronizar_alertas_caducidad(session=session)
     session.commit()
     resumen.guardado = True
