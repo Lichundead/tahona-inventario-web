@@ -1,7 +1,7 @@
 import {
   useMutation,
   useQueryClient,
-  useSuspenseQuery,
+  useSuspenseQueries,
 } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { FileSpreadsheet, FileText } from "lucide-react"
@@ -72,11 +72,6 @@ function Total({
 
 function Resumen({ periodo }: { periodo: string }) {
   const { desde, hasta } = limites(periodo)
-  const { data: resumen } = useSuspenseQuery({
-    queryKey: ["informes", "resumen", desde, hasta],
-    queryFn: async () =>
-      (await InformesService.readResumen({ query: { desde, hasta } })).data,
-  })
   // Cuántos movimientos hubo de cada tipo: solo hace falta el count
   const contar = (tipo: "entrada" | "salida") => ({
     queryKey: ["transacciones", "count", tipo, desde, hasta],
@@ -87,8 +82,20 @@ function Resumen({ periodo }: { periodo: string }) {
         })
       ).data.count,
   })
-  const { data: entradas } = useSuspenseQuery(contar("entrada"))
-  const { data: salidas } = useSuspenseQuery(contar("salida"))
+  // Las tres peticiones salen a la vez, no una tras otra
+  const [{ data: resumen }, { data: entradas }, { data: salidas }] =
+    useSuspenseQueries({
+      queries: [
+        {
+          queryKey: ["informes", "resumen", desde, hasta],
+          queryFn: async () =>
+            (await InformesService.readResumen({ query: { desde, hasta } }))
+              .data,
+        },
+        contar("entrada"),
+        contar("salida"),
+      ],
+    })
   const valorCierre = resumen.data.reduce((s, r) => s + valorFinal(r), 0)
   const conMovimiento = resumen.data.filter(
     (p) => p.entradas || p.salidas || p.ajustes,

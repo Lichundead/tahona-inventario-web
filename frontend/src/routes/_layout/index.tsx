@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
+import { useSuspenseQueries } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react"
 import { type ReactNode, Suspense, useRef, useState } from "react"
@@ -92,25 +92,36 @@ function Cifra({ n, alerta = false }: { n: number; alerta?: boolean }) {
 }
 
 function DashboardContent() {
-  // GET /alertas devuelve las alertas activas, la más reciente primero. Al
-  // pedirlas, el backend revisa también las fechas de caducidad
-  const { data: alertas } = useSuspenseQuery({
-    queryKey: ["alertas"],
-    queryFn: async () => (await AlertasService.readAlertas()).data,
-  })
-  const { data: productos } = useSuspenseQuery(productosQueryOptions)
-  const { data: categorias } = useSuspenseQuery(categoriasQueryOptions)
   const { desde, hasta } = limites(hoy())
-  // shortcut: cuenta sobre los 100 movimientos más recientes del día; si un día
-  // pasa de 100, pedir el count de la API por tipo
-  const { data: movimientos } = useSuspenseQuery({
-    queryKey: ["transacciones", "hoy", desde],
-    queryFn: async () =>
-      (
-        await TransaccionesService.readTransacciones({
-          query: { desde, hasta, limit: 100 },
-        })
-      ).data,
+  // Las cuatro peticiones salen a la vez: con useSuspenseQuery por separado,
+  // cada una esperaba a que llegara la anterior
+  const [
+    { data: alertas },
+    { data: productos },
+    { data: categorias },
+    { data: movimientos },
+  ] = useSuspenseQueries({
+    queries: [
+      // GET /alertas devuelve las alertas activas, la más reciente primero. Al
+      // pedirlas, el backend revisa también las fechas de caducidad
+      {
+        queryKey: ["alertas"],
+        queryFn: async () => (await AlertasService.readAlertas()).data,
+      },
+      productosQueryOptions,
+      categoriasQueryOptions,
+      // shortcut: cuenta sobre los 100 movimientos más recientes del día; si un
+      // día pasa de 100, pedir el count de la API por tipo
+      {
+        queryKey: ["transacciones", "hoy", desde],
+        queryFn: async () =>
+          (
+            await TransaccionesService.readTransacciones({
+              query: { desde, hasta, limit: 100 },
+            })
+          ).data,
+      },
+    ],
   })
 
   const stock = alertas.data.filter((a) => a.tipo === "stock_minimo")
