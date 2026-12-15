@@ -181,7 +181,7 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
     return antes < minimo ? " El stock se recuperó y se cerró su alerta." : ""
   }
 
-  const onSubmit = (data: FormData) => {
+  const onSubmit = async (data: FormData) => {
     if (pideFecha && !data.fecha_vencimiento) {
       form.setError("fecha_vencimiento", {
         message: "Indica la fecha de vencimiento",
@@ -196,10 +196,19 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
       productoSeleccionado?.stock !== undefined &&
       data.cantidad > productoSeleccionado.stock
     ) {
-      form.setError("cantidad", {
-        message: `No hay stock suficiente para esta salida (quedan ${antes} ${unidad}).`,
-      })
-      return
+      // El formulario puede llevar rato abierto y otra persona pudo registrar una
+      // entrada: antes de bloquear se pide el stock de nuevo. Si esa petición
+      // falla, decide el backend
+      const frescos = await queryClient
+        .fetchQuery({ ...productosQueryOptions, staleTime: 0 })
+        .catch(() => null)
+      const stock = frescos?.data.find((p) => p.id === data.producto_id)?.stock
+      if (stock !== undefined && data.cantidad > stock) {
+        form.setError("cantidad", {
+          message: `No hay stock suficiente para esta salida (quedan ${stock} ${unidad}).`,
+        })
+        return
+      }
     }
 
     mutation.mutate(data)
@@ -414,7 +423,9 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
               type="submit"
               size="lg"
               className="w-full"
-              loading={mutation.isPending}
+              // isSubmitting cubre la espera del stock en onSubmit: sin él, un
+              // segundo clic registraría la salida dos veces
+              loading={mutation.isPending || form.formState.isSubmitting}
             >
               {texto.titulo}
             </LoadingButton>

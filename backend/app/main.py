@@ -92,24 +92,28 @@ def robots() -> PlainTextResponse:
 
 
 CARGA_INICIAL = f"{settings.API_V1_STR}/productos/carga-inicial"
+# El JSON más grande que manda el frontend no llega a 1 KB
+MAX_CUERPO = 64 * 1024
 
 
 @app.middleware("http")
-async def limitar_plantilla(request: Request, call_next: Any) -> Response:
-    # FastAPI lee todo el multipart antes de llamar a la ruta (y antes del login):
-    # el tope de la ruta llega tarde. Se corta aquí por Content-Length, con margen
-    # para las cabeceras del multipart.
-    # shortcut: una subida chunked sin Content-Length pasa y la frena la ruta; si
+async def limitar_cuerpo(request: Request, call_next: Any) -> Response:
+    # FastAPI lee todo el cuerpo (JSON o multipart) antes de llamar a la ruta y
+    # antes del login: sin este tope, un JSON de 50 MB sin token ocupa ~300 MB y
+    # tumba la réplica (500 MiB). Se corta aquí por Content-Length; la plantilla
+    # lleva margen para las cabeceras del multipart.
+    # shortcut: una petición chunked sin Content-Length pasa sin tope; si
     # aparecen, limitar el cuerpo mientras se lee
     largo = request.headers.get("content-length", "")
-    if (
-        request.url.path == CARGA_INICIAL
-        and largo.isdigit()
-        and int(largo) > MAX_PLANTILLA + 64 * 1024
-    ):
-        return JSONResponse(
-            status_code=413, content={"detail": "El archivo pasa de 5 MB"}
+    plantilla = request.url.path == CARGA_INICIAL
+    tope = MAX_PLANTILLA + 64 * 1024 if plantilla else MAX_CUERPO
+    if largo.isdigit() and int(largo) > tope:
+        detalle = (
+            "El archivo pasa de 5 MB"
+            if plantilla
+            else "La petición es demasiado grande"
         )
+        return JSONResponse(status_code=413, content={"detail": detalle})
     response: Response = await call_next(request)
     return response
 

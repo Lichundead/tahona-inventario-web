@@ -59,14 +59,24 @@ export async function createProducto(
     token,
   )
   if (entrada > 0) {
-    await call(
-      request,
-      "/transacciones/",
-      { producto_id: producto.id, tipo: "entrada", cantidad: entrada },
-      token,
-    )
+    await registrarEntrada(request, producto.id, entrada, token)
   }
   return { producto, categoria }
+}
+
+// Registra una entrada sin caducidad, como el primer superusuario
+export async function registrarEntrada(
+  request: APIRequestContext,
+  producto_id: string,
+  cantidad: number,
+  token?: string,
+) {
+  await call(
+    request,
+    "/transacciones/",
+    { producto_id, tipo: "entrada", cantidad },
+    token ?? (await superuserToken(request)),
+  )
 }
 
 // Suma precio × stock de todo el catálogo, como el indicador del dashboard

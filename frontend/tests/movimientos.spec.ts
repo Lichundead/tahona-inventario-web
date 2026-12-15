@@ -3,6 +3,7 @@ import {
   createProducto,
   createProductoConCaducidad,
   findRow,
+  registrarEntrada,
 } from "./utils/inventario"
 import { createUser } from "./utils/privateApi"
 import { randomEmail, randomPassword } from "./utils/random"
@@ -124,6 +125,25 @@ test("Rechaza una salida mayor que el stock", async ({ page, request }) => {
   await expect(page.getByText("Salida registrada")).toHaveCount(0)
   await page.goto("/productos")
   await expect(await findRow(page, producto.nombre)).toContainText("3 unidad")
+})
+
+test("Acepta la salida si otra persona registró stock después de abrir la página", async ({
+  page,
+  request,
+}) => {
+  const { producto } = await createProducto(request, { entrada: 3 })
+
+  await page.goto("/salidas")
+  await elegirProducto(page, producto.nombre)
+  await expect(page.getByText("Hay 3 unidad")).toBeVisible()
+  // La página sigue mostrando el stock de cuando se abrió
+  await registrarEntrada(request, producto.id, 10)
+  await page.getByLabel("Cantidad").fill("5")
+  await page.getByRole("button", { name: "Registrar salida" }).click()
+
+  await expect(page.getByText("Salida registrada")).toBeVisible()
+  await page.goto("/productos")
+  await expect(await findRow(page, producto.nombre)).toContainText("8 unidad")
 })
 
 test("Registra un ajuste de entrada sin fecha de vencimiento", async ({

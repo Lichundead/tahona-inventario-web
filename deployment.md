@@ -59,7 +59,7 @@ En el repositorio, **Settings → Secrets and variables → Actions**.
 | `SECRET_KEY` | El mismo que en FastAPI Cloud |
 | `FIRST_SUPERUSER_PASSWORD` | La misma que en FastAPI Cloud |
 | `FASTAPI_CLOUD_TOKEN` y `FASTAPI_CLOUD_APP_ID` | Los da el comando de abajo |
-| `BACKUP_PASSPHRASE` | Una contraseña larga para cifrar las copias |
+| `BACKUP_PASSPHRASE` | Una contraseña al azar para cifrar las copias, generada con el mismo comando que `SECRET_KEY` |
 
 Para el token de despliegue:
 
@@ -73,6 +73,12 @@ Si tienes `gh` instalado, guarda los dos secretos solo; si no, los imprime para 
 > **Guarda `BACKUP_PASSPHRASE` también fuera de GitHub** (en un gestor de contraseñas).
 > GitHub no deja leer un secreto después de guardarlo, y sin esa contraseña las copias
 > no se pueden abrir.
+
+> **No uses una contraseña inventada.** El repositorio es público: cualquier cuenta de
+> GitHub puede descargar las copias y probar contraseñas en su equipo sin límite. Solo
+> la contraseña protege los correos, los hashes de contraseña y el inventario.
+> Si la cambias, guarda también la anterior durante 14 días: las copias ya hechas
+> siguen cifradas con ella.
 
 ## Correo (opcional)
 

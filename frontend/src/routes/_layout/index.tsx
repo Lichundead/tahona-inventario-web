@@ -103,10 +103,14 @@ function DashboardContent() {
   ] = useSuspenseQueries({
     queries: [
       // GET /alertas devuelve las alertas activas, la más reciente primero. Al
-      // pedirlas, el backend revisa también las fechas de caducidad
+      // pedirlas, el backend revisa también las fechas de caducidad.
+      // shortcut: con el límite por defecto (100) las alertas más antiguas
+      // desaparecían de las pestañas; se piden hasta 1000, el máximo de la API.
+      // Si alguna vez hay más activas, paginar o pedir el count por tipo
       {
         queryKey: ["alertas"],
-        queryFn: async () => (await AlertasService.readAlertas()).data,
+        queryFn: async () =>
+          (await AlertasService.readAlertas({ query: { limit: 1000 } })).data,
       },
       productosQueryOptions,
       categoriasQueryOptions,

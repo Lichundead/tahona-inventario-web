@@ -304,6 +304,16 @@ def test_sin_token_no_hay_acceso(client: TestClient) -> None:
     assert client.get(f"{API}/productos/").status_code == 401
 
 
+def test_cuerpo_grande_se_corta_antes_del_login(client: TestClient) -> None:
+    # Sin token: FastAPI leería y parsearía todo el JSON antes de pedir el login
+    r = client.post(
+        f"{API}/transacciones/",
+        content=b"[" + b"1," * 50_000 + b"1]",
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 413
+
+
 def test_listado_de_productos_incluye_stock(
     client: TestClient, normal_user_token_headers: dict[str, str], db: Session
 ) -> None:

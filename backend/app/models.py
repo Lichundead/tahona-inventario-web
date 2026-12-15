@@ -37,12 +37,6 @@ class UserCreate(UserBase):
     password: str = Field(min_length=8, max_length=128)
 
 
-class UserRegister(SQLModel):
-    email: EmailStr = Field(max_length=255)
-    password: str = Field(min_length=8, max_length=128)
-    full_name: str | None = Field(default=None, max_length=255)
-
-
 # Lo que la API recibe al editar un usuario; todos los campos son opcionales
 class UserUpdate(SQLModel):
     email: EmailStr | None = Field(default=None, max_length=255)
@@ -184,8 +178,11 @@ class TransaccionBase(SQLModel):
     # alerta_caducidad; las salidas no la llevan (lo valida routes/transacciones.py)
     fecha_vencimiento: date | None = None
     nota: str | None = Field(default=None, max_length=255)
-    # RESTRICT: no se puede borrar un producto con movimientos (RN-07)
-    producto_id: uuid.UUID = Field(foreign_key="producto.id", ondelete="RESTRICT")
+    # RESTRICT: no se puede borrar un producto con movimientos (RN-07). El índice
+    # es para calcular el stock de un producto sin recorrer todo el historial
+    producto_id: uuid.UUID = Field(
+        foreign_key="producto.id", ondelete="RESTRICT", index=True
+    )
 
 
 class TransaccionCreate(TransaccionBase):
