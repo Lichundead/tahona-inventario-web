@@ -12,6 +12,7 @@ from app.models import (
     Producto,
     TipoAlerta,
     TipoTransaccion,
+    Transaccion,
     TransaccionCreate,
     get_datetime_utc,
 )
@@ -87,8 +88,35 @@ def test_sin_alerta_si_vence_lejos_sin_stock_o_desactivada(db: Session) -> None:
 
     crud.sincronizar_alertas_caducidad(session=db)
     db.commit()
-    for producto in (lejos, desactivada, sin_stock):
+    for producto in (lejos, desactivada):
         assert alertas_caducidad(db, producto) == []
+    # Al quedar sin stock, su lote se marca como gastado: cerrada, nunca activa
+    [marca] = alertas_caducidad(db, sin_stock)
+    assert marca.estado == EstadoAlerta.cerrada
+
+
+def test_lote_gastado_antes_de_avisar_no_sale_como_vencido(db: Session) -> None:
+    producto = create_random_producto(db, alerta_caducidad=True)
+    # Lote A: vence lejos, así que no avisa; se gasta entero
+    mover(db, producto, TipoTransaccion.entrada, 10, vence_en_dias=DIAS + 10)
+    mover(db, producto, TipoTransaccion.salida, 10)
+    # Pasa el tiempo: la fecha del lote A ya pasó
+    [lote_a] = db.exec(
+        select(Transaccion)
+        .where(Transaccion.producto_id == producto.id)
+        .where(Transaccion.tipo == TipoTransaccion.entrada)
+    ).all()
+    lote_a.fecha_vencimiento = get_datetime_utc().date() - timedelta(days=3)
+    db.add(lote_a)
+    db.commit()
+    # Lote B: con stock otra vez, el lote A no debe salir como vencido
+    mover(db, producto, TipoTransaccion.entrada, 5, vence_en_dias=DIAS + 20)
+    crud.sincronizar_alertas_caducidad(session=db)
+    db.commit()
+    activas = [
+        a for a in alertas_caducidad(db, producto) if a.estado == EstadoAlerta.activa
+    ]
+    assert activas == []
 
 
 def test_salida_a_cero_cierra_y_lote_vencido_sigue_activo(db: Session) -> None:

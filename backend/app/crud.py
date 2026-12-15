@@ -162,7 +162,8 @@ def sincronizar_alertas_caducidad(
     Sin producto_id revisa todos los productos. No hace commit.
 
     El sistema no sabe qué lote consumió cada salida, así que usa el stock
-    total del producto, no el del lote."""
+    total del producto, no el del lote. Lo único seguro es que, si el stock
+    llega a 0, los lotes anteriores ya no existen: esos no vuelven a avisar."""
     stock = stock_por_producto()
     limite = get_datetime_utc().date() + timedelta(days=settings.DIAS_AVISO_CADUCIDAD)
     # Lotes que ya tienen alerta, activa o cerrada, para que una alerta
@@ -198,6 +199,33 @@ def sincronizar_alertas_caducidad(
     if producto_id:
         lotes = lotes.where(Transaccion.producto_id == producto_id)
         agotadas = agotadas.where(Alerta.producto_id == producto_id)
+    # Con el stock a 0, todos los lotes que entraron antes ya se gastaron, aunque
+    # no hayan llegado a avisar. Se marcan con una alerta ya cerrada: sin ella,
+    # cuando el producto vuelve a tener stock, el lote saldría como vencido. Solo
+    # tras un movimiento (con producto_id), que es lo único que baja el stock
+    if producto_id and get_stock(session=session, producto_id=producto_id) <= 0:
+        gastados = session.exec(
+            select(Transaccion, Producto)
+            .join(Producto)
+            .where(
+                Transaccion.producto_id == producto_id,
+                Transaccion.tipo == TipoTransaccion.entrada,
+                col(Transaccion.fecha_vencimiento).is_not(None),
+                col(Transaccion.id).not_in(avisados),
+            )
+        ).all()
+        for lote, producto in gastados:
+            session.add(
+                Alerta(
+                    tipo=TipoAlerta.caducidad,
+                    estado=EstadoAlerta.cerrada,
+                    fecha_cierre=get_datetime_utc(),
+                    producto_id=producto.id,
+                    transaccion_id=lote.id,
+                    mensaje=f"{producto.nombre}: el lote de {lote.cantidad} "
+                    f"{producto.unidad} se gastó antes de avisar",
+                )
+            )
     # shortcut: dos GET /alertas simultáneos pueden insertar dos veces la alerta
     # del mismo lote; un índice único en alerta.transaccion_id lo arregla, pero
     # necesita una migración
