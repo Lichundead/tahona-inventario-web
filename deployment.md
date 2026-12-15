@@ -115,11 +115,24 @@ Cada vez que se fusiona un PR en `main`, `deploy.yml`:
 
 También se puede lanzar a mano desde **Actions → Deploy → Run workflow**.
 
+### Número de versión
+
+El pie de página muestra el campo `version` de `frontend/package.json`. No cambia solo: súbelo en el mismo PR, antes de fusionarlo, según lo que cambie para quien usa la app:
+
+| Cambio | Ejemplo |
+|---|---|
+| Arreglo, sin nada nuevo que aprender | `1.2.0` → `1.2.1` |
+| Función nueva o algo que se usa distinto | `1.2.1` → `1.3.0` |
+| Cambio grande que obliga a reaprender la app o a migrar datos a mano | `1.3.0` → `2.0.0` |
+
+Los PR que solo tocan documentación, tests o CI no necesitan subirlo.
+
 ### Comprobar el despliegue
 
 1. `https://<tu-app>/api/v1/utils/health-check/` responde `true`.
 2. `https://<tu-app>/` muestra la pantalla de login. Si sale un 404, el frontend no se subió: revisa `.fastapicloudignore` y el log del paso **Deploy to FastAPI Cloud**.
 3. Entra con el superusuario y registra un movimiento de prueba.
+4. El pie de página muestra el número de versión nuevo. Si sale el anterior, el navegador tiene la página vieja: recarga.
 
 Si la consola del navegador muestra `Executing inline script violates the following Content Security Policy directive 'default-src 'self''`, el script bloqueado no viene de la app: el frontend no tiene scripts inline. Si el dominio pasa por Cloudflare, lo más probable es que lo inserte Cloudflare (la detección de bots con JavaScript, Rocket Loader o Email Obfuscation); si no, una extensión del navegador. Abre la app en una ventana privada sin extensiones y busca en el HTML de la respuesta un `<script>` que no esté en `backend/app/frontend/index.html`. Si es de Cloudflare, desactiva esa función en su panel. No añadas a la CSP el hash que propone el navegador: deja de servir en cuanto cambie el contenido del script.
 
