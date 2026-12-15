@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query"
+import { useSuspenseQueries } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { Plus, Search } from "lucide-react"
 import { Suspense, useState } from "react"
@@ -49,13 +49,15 @@ export const Route = createFileRoute("/_layout/productos")({
 
 const TODAS = "todas"
 
-// useSuspenseQuery suspende el componente hasta tener los datos; mientras tanto
-// se ve el esqueleto del <Suspense> de Productos
+// useSuspenseQueries suspende el componente hasta tener los datos; mientras
+// tanto se ve el esqueleto del <Suspense> de Productos. Las dos peticiones salen
+// a la vez, no una tras otra
 function ProductosTableContent() {
   // shortcut: productosQueryOptions carga todo el catálogo en una petición;
   // paginar en el servidor si pasa de unos 1000 productos
-  const { data: productos } = useSuspenseQuery(productosQueryOptions)
-  const { data: categorias } = useSuspenseQuery(categoriasQueryOptions)
+  const [{ data: productos }, { data: categorias }] = useSuspenseQueries({
+    queries: [productosQueryOptions, categoriasQueryOptions],
+  })
   const { estado } = Route.useSearch()
   const [texto, setTexto] = useState("")
   const [categoria, setCategoria] = useState(TODAS)
