@@ -9,11 +9,14 @@ updates:
     groups:
       backend-menores:
         update-types: [minor, patch]
+        # Sin excluirlos, Dependabot los asigna a este grupo por ser "más
+        # específico", los descarta por update-types y salen sueltos
+        exclude-patterns: ["fastapi*", "psycopg*", "sentry-sdk*", "pwdlib*"]
       # Dependabot no lee la versión instalada de los paquetes con extras
       # ("from  to 0.165.2" en su log), así que no sabe si el salto es menor y
       # cada uno salía en un PR aparte. Sin update-types, van juntos aquí.
-      # shortcut: incluye también saltos mayores de estos; quitar el grupo si
-      # Dependabot los agrupa solo en backend-menores.
+      # shortcut: incluye también saltos mayores de estos; quitar este grupo y
+      # el exclude-patterns de arriba si Dependabot llega a leer su versión.
       backend-con-extras:
         patterns: ["fastapi*", "psycopg*", "sentry-sdk*", "pwdlib*"]
 
