@@ -1,6 +1,5 @@
-// Solo el número entra en el bundle; se sube a mano antes de cada versión (ver
-// deployment.md)
-import { version } from "../../../package.json"
+// deploy.yml la toma de la etiqueta de git al compilar (ver deployment.md)
+const version = import.meta.env.VITE_APP_VERSION || "dev"
 
 export function Footer() {
   const currentYear = new Date().getFullYear()

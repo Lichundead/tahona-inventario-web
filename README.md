@@ -116,7 +116,7 @@ Las pruebas end-to-end no borran nada, pero dejan en la base de datos los usuari
 
 ## Ramas y PR
 
-`main` es producción: cada push a `main` despliega (ver [deployment.md](deployment.md)). Por eso los cambios van en una rama desde `main`, por ejemplo `feat/valor-unitario`, y entran con un PR, que corre las pruebas del backend y las de Playwright antes de fusionar.
+`main` es lo próximo que irá a producción: se despliega al empujar una etiqueta de versión `vX.Y.Z` (ver [deployment.md](deployment.md)). Por eso los cambios van en una rama desde `main`, por ejemplo `feat/valor-unitario`, y entran con un PR, que corre las pruebas del backend y las de Playwright antes de fusionar.
 
 Si dos ramas cambian la API y hay conflicto en `frontend/src/client/`, no lo resuelvas a mano: quédate con la versión de `main` y vuelve a correr `doppler run -- bash scripts/generate-client.sh`.
 
