@@ -1,6 +1,6 @@
 # Desarrollo
 
-Detalles técnicos que no hacen falta para arrancar el proyecto. La puesta en marcha está en el [README](README.md) y el despliegue en [deployment.md](deployment.md).
+Detalles técnicos que no hacen falta para arrancar el proyecto. La puesta en marcha está en el [README](README.md) y el despliegue en [despliegue.md](https://github.com/Tahona-Pasteleria/tahona-inventario-docs/blob/main/despliegue.md), en el repo privado de documentación.
 
 ## Secretos y configuración
 
@@ -12,7 +12,7 @@ Doppler pisa las variables que ya tengas en la terminal. Para cambiar una sola s
 DATABASE_URL=postgresql://postgres:x@localhost:5433/app doppler run --preserve-env=DATABASE_URL -- uv run pytest
 ```
 
-Los secretos de producción no están en Doppler; se configuran en FastAPI Cloud y GitHub como explica [deployment.md](deployment.md). No pongas el `DATABASE_URL` de Neon en `dev`.
+Los secretos de producción no están en Doppler; se configuran en FastAPI Cloud y GitHub como explica [despliegue.md](https://github.com/Tahona-Pasteleria/tahona-inventario-docs/blob/main/despliegue.md), en el repo privado de documentación. No pongas el `DATABASE_URL` de Neon en `dev`.
 
 El frontend sí usa un archivo, `frontend/.env`, copiado de `frontend/.env.example`. Tiene `VITE_API_URL`, la API que usa el servidor de Vite, y `MAILPIT_HOST`, que usan las pruebas de Playwright para leer los correos. El frontend compilado no necesita `VITE_API_URL`, porque usa el mismo dominio que FastAPI.
 
