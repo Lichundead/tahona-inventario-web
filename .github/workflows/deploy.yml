@@ -41,6 +41,10 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
+          # El ejecutable de bun sale de la caché de Actions si existe: uno
+          # envenenado correría aquí, en el job que despliega (zizmor:
+          # cache-poisoning). setup-uv ya la desactiva solo al empujar etiquetas
+          no-cache: true
       - name: Install frontend dependencies
         run: bun ci
       # Se compila en backend/app/frontend; .fastapicloudignore lo incluye en la
