@@ -277,7 +277,7 @@ export function ListaLotes({
                 )}
               >
                 {alerta.fecha_vencimiento
-                  ? `Lote de ${alerta.lote_cantidad} ${p?.unidad ?? ""} · ${
+                  ? `Quedan ${alerta.lote_restante} de ${alerta.lote_cantidad} ${p?.unidad ?? ""} · ${
                       vencidos ? "venció" : "vence"
                     } el ${fechaCorta(alerta.fecha_vencimiento)}`
                   : alerta.mensaje}

@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app import crud
 from app.core.config import settings
@@ -90,11 +90,8 @@ def test_sin_alerta_si_vence_lejos_sin_stock_o_desactivada(db: Session) -> None:
 
     crud.sincronizar_alertas_caducidad(session=db)
     db.commit()
-    for producto in (lejos, desactivada):
+    for producto in (lejos, desactivada, sin_stock):
         assert alertas_caducidad(db, producto) == []
-    # Al quedar sin stock, su lote se marca como gastado: cerrada, nunca activa
-    [marca] = alertas_caducidad(db, sin_stock)
-    assert marca.estado == EstadoAlerta.cerrada
 
 
 def test_lote_gastado_antes_de_avisar_no_sale_como_vencido(db: Session) -> None:
@@ -119,6 +116,45 @@ def test_lote_gastado_antes_de_avisar_no_sale_como_vencido(db: Session) -> None:
         a for a in alertas_caducidad(db, producto) if a.estado == EstadoAlerta.activa
     ]
     assert activas == []
+
+
+def restantes(db: Session, producto: Producto) -> list[int]:
+    """Lo que queda de cada lote del producto, en orden de llegada."""
+    restante = crud.restante_por_lote()
+    return list(
+        db.exec(
+            select(restante.c.restante)
+            .join(Transaccion, col(Transaccion.id) == restante.c.transaccion_id)
+            .where(Transaccion.producto_id == producto.id)
+            .order_by(col(Transaccion.fecha))
+        ).all()
+    )
+
+
+def test_las_salidas_gastan_primero_el_lote_mas_viejo(db: Session) -> None:
+    producto = create_random_producto(db)
+    mover(db, producto, TipoTransaccion.entrada, 10)
+    mover(db, producto, TipoTransaccion.entrada, 5)
+    assert restantes(db, producto) == [10, 5]
+    mover(db, producto, TipoTransaccion.salida, 12)
+    assert restantes(db, producto) == [0, 3]
+    # Un lote gastado sigue en 0 cuando entra stock nuevo
+    mover(db, producto, TipoTransaccion.entrada, 4)
+    assert restantes(db, producto) == [0, 3, 4]
+    mover(db, producto, TipoTransaccion.salida, 7)
+    assert restantes(db, producto) == [0, 0, 0]
+
+
+def test_lote_gastado_cierra_su_alerta_aunque_quede_stock(db: Session) -> None:
+    producto = create_random_producto(db, alerta_caducidad=True)
+    mover(db, producto, TipoTransaccion.entrada, 3, vence_en_dias=1)
+    mover(db, producto, TipoTransaccion.entrada, 5, vence_en_dias=DIAS + 10)
+    [alerta] = alertas_caducidad(db, producto)
+    assert alerta.estado == EstadoAlerta.activa
+    # Gasta el lote que vence mañana, pero al producto le quedan 5
+    mover(db, producto, TipoTransaccion.salida, 3)
+    [alerta] = alertas_caducidad(db, producto)
+    assert alerta.estado == EstadoAlerta.cerrada
 
 
 def test_salida_a_cero_cierra_y_lote_vencido_sigue_activo(db: Session) -> None:
@@ -146,16 +182,19 @@ def test_alertas_traen_fecha_y_cantidad_del_lote(
     client: TestClient, db: Session, normal_user_token_headers: dict[str, str]
 ) -> None:
     producto = create_random_producto(db, alerta_caducidad=True, stock_minimo=10)
-    mover(db, producto, TipoTransaccion.entrada, 2, vence_en_dias=-3)
+    mover(db, producto, TipoTransaccion.entrada, 5, vence_en_dias=-3)
+    mover(db, producto, TipoTransaccion.salida, 3)
     r = client.get(f"{settings.API_V1_STR}/alertas/", headers=normal_user_token_headers)
     mias = {
         a["tipo"]: a for a in r.json()["data"] if a["producto_id"] == str(producto.id)
     }
     vence = get_datetime_utc().date() + timedelta(days=-3)
     assert mias["caducidad"]["fecha_vencimiento"] == vence.isoformat()
-    assert mias["caducidad"]["lote_cantidad"] == 2
+    assert mias["caducidad"]["lote_cantidad"] == 5
+    assert mias["caducidad"]["lote_restante"] == 2
     assert mias["stock_minimo"]["fecha_vencimiento"] is None
     assert mias["stock_minimo"]["lote_cantidad"] is None
+    assert mias["stock_minimo"]["lote_restante"] is None
 
 
 def test_descartar_alerta_de_caducidad(

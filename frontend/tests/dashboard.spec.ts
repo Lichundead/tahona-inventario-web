@@ -124,6 +124,7 @@ test("Un lote vencido sale en Vencidos y no en Por vencer", async ({
     "aria-selected",
     "true",
   )
+  await expect(alerta).toContainText("Quedan 3 de 3")
   await expect(alerta).toContainText("venció el")
   await expect(
     alerta.getByRole("button", {

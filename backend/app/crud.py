@@ -112,6 +112,41 @@ def stock_por_producto() -> Any:
     )
 
 
+def restante_por_lote() -> Any:
+    """Subconsulta (transaccion_id, restante): cuánto queda de cada entrada.
+    Las salidas no dicen de qué lote salen, así que supone que lo que entró
+    primero sale primero: las salidas del producto gastan las entradas en orden
+    de llegada. Con ese orden el cálculo de una vez da lo mismo que seguir las
+    salidas una a una, porque el stock nunca queda negativo (RN-04). Un ajuste
+    que suma cuenta como un lote más y uno que resta, como una salida.
+    shortcut: si usan un lote nuevo antes que uno viejo, la cifra se equivoca;
+    solo una salida que elija su lote lo arregla, y añade un paso a cada salida"""
+    salidas = (
+        select(
+            col(Transaccion.producto_id).label("producto_id"),
+            func.sum(Transaccion.cantidad).label("total"),
+        )
+        .where(Transaccion.tipo == TipoTransaccion.salida)
+        .group_by(col(Transaccion.producto_id))
+        .subquery()
+    )
+    # Entradas del producto hasta esta, incluida
+    acumulado = func.sum(Transaccion.cantidad).over(
+        partition_by=col(Transaccion.producto_id),
+        order_by=(col(Transaccion.fecha), col(Transaccion.id)),
+    )
+    restante = func.greatest(
+        0,
+        func.least(Transaccion.cantidad, acumulado - func.coalesce(salidas.c.total, 0)),
+    )
+    return (
+        select(col(Transaccion.id).label("transaccion_id"), restante.label("restante"))
+        .outerjoin(salidas, salidas.c.producto_id == Transaccion.producto_id)
+        .where(Transaccion.tipo == TipoTransaccion.entrada)
+        .subquery()
+    )
+
+
 def get_stock(*, session: Session, producto_id: uuid.UUID) -> int:
     """Stock de un producto: entradas menos salidas. 0 si no tiene movimientos."""
     statement = select(func.coalesce(func.sum(_cantidad_con_signo()), 0)).where(
@@ -165,80 +200,50 @@ def sincronizar_alertas_caducidad(
 ) -> None:
     """RF-023: crea una alerta por cada lote (entrada) que vence en
     DIAS_AVISO_CADUCIDAD días o menos, si el producto tiene alerta_caducidad y
-    stock > 0. También cierra las alertas de caducidad de los productos que se
-    quedaron sin stock o a los que se les quitó alerta_caducidad. No las cierra
-    al pasar la fecha, porque un lote vencido con stock es justo lo que hay que
-    revisar.
+    al lote le queda algo (restante_por_lote). También cierra las alertas de
+    los lotes que se gastaron o de los productos a los que se les quitó
+    alerta_caducidad. No las cierra al pasar la fecha, porque un lote vencido
+    con stock es justo lo que hay que revisar.
 
     No hay una tarea programada que revise las fechas cada día. Esta función
     corre en GET /alertas (al abrir el dashboard) y después de cada movimiento.
-    Sin producto_id revisa todos los productos. No hace commit.
-
-    El sistema no sabe qué lote consumió cada salida, así que usa el stock
-    total del producto, no el del lote. Lo único seguro es que, si el stock
-    llega a 0, los lotes anteriores ya no existen: esos no vuelven a avisar."""
-    stock = stock_por_producto()
+    Sin producto_id revisa todos los productos. No hace commit."""
+    restante = restante_por_lote()
     limite = hoy() + timedelta(days=settings.DIAS_AVISO_CADUCIDAD)
     # Lotes que ya tienen alerta, activa o cerrada, para que una alerta
     # descartada no vuelva a salir
     avisados = select(Alerta.transaccion_id).where(
         col(Alerta.transaccion_id).is_not(None)
     )
-    # Lotes que necesitan una alerta nueva
+    # Lotes que necesitan una alerta nueva. Un lote gastado se queda en 0 aunque
+    # entre stock nuevo, porque las salidas gastan primero lo más viejo
     lotes = (
         select(Transaccion, Producto)
         .join(Producto)
-        .join(stock, stock.c.producto_id == Producto.id)
+        .join(restante, restante.c.transaccion_id == Transaccion.id)
         .where(
             Transaccion.tipo == TipoTransaccion.entrada,
             col(Transaccion.fecha_vencimiento) <= limite,
             col(Producto.alerta_caducidad),
-            stock.c.stock > 0,
+            restante.c.restante > 0,
             col(Transaccion.id).not_in(avisados),
         )
     )
-    # Alertas activas de productos que se quedaron sin stock o que ya no
+    # Alertas activas de lotes que se gastaron o de productos que ya no
     # controlan la caducidad
     agotadas = (
         select(Alerta)
         .join(Producto, col(Producto.id) == Alerta.producto_id)
-        .join(stock, stock.c.producto_id == Alerta.producto_id)
+        .join(restante, restante.c.transaccion_id == Alerta.transaccion_id)
         .where(
             Alerta.tipo == TipoAlerta.caducidad,
             Alerta.estado == EstadoAlerta.activa,
-            or_(stock.c.stock <= 0, col(Producto.alerta_caducidad).is_(False)),
+            or_(restante.c.restante <= 0, col(Producto.alerta_caducidad).is_(False)),
         )
     )
     if producto_id:
         lotes = lotes.where(Transaccion.producto_id == producto_id)
         agotadas = agotadas.where(Alerta.producto_id == producto_id)
-    # Con el stock a 0, todos los lotes que entraron antes ya se gastaron, aunque
-    # no hayan llegado a avisar. Se marcan con una alerta ya cerrada: sin ella,
-    # cuando el producto vuelve a tener stock, el lote saldría como vencido. Solo
-    # tras un movimiento (con producto_id), que es lo único que baja el stock
-    if producto_id and get_stock(session=session, producto_id=producto_id) <= 0:
-        gastados = session.exec(
-            select(Transaccion, Producto)
-            .join(Producto)
-            .where(
-                Transaccion.producto_id == producto_id,
-                Transaccion.tipo == TipoTransaccion.entrada,
-                col(Transaccion.fecha_vencimiento).is_not(None),
-                col(Transaccion.id).not_in(avisados),
-            )
-        ).all()
-        for lote, producto in gastados:
-            session.add(
-                Alerta(
-                    tipo=TipoAlerta.caducidad,
-                    estado=EstadoAlerta.cerrada,
-                    fecha_cierre=get_datetime_utc(),
-                    producto_id=producto.id,
-                    transaccion_id=lote.id,
-                    mensaje=f"{producto.nombre}: el lote de {lote.cantidad} "
-                    f"{producto.unidad} se gastó antes de avisar",
-                )
-            )
     # shortcut: dos GET /alertas simultáneos pueden insertar dos veces la alerta
     # del mismo lote; un índice único en alerta.transaccion_id lo arregla, pero
     # necesita una migración

@@ -42,10 +42,18 @@ def read_alertas(
     crud.sincronizar_alertas_caducidad(session=session)
     session.commit()
     count_statement = select(func.count()).select_from(Alerta)
+    restante = crud.restante_por_lote()
     # outerjoin: las alertas de stock mínimo no tienen lote
-    statement = select(
-        Alerta, col(Transaccion.fecha_vencimiento), col(Transaccion.cantidad)
-    ).outerjoin(Transaccion, col(Transaccion.id) == Alerta.transaccion_id)
+    statement = (
+        select(
+            Alerta,
+            col(Transaccion.fecha_vencimiento),
+            col(Transaccion.cantidad),
+            restante.c.restante,
+        )
+        .outerjoin(Transaccion, col(Transaccion.id) == Alerta.transaccion_id)
+        .outerjoin(restante, restante.c.transaccion_id == Alerta.transaccion_id)
+    )
     if estado:
         count_statement = count_statement.where(Alerta.estado == estado)
         statement = statement.where(Alerta.estado == estado)
@@ -57,9 +65,14 @@ def read_alertas(
     )
     data = [
         AlertaPublic.model_validate(
-            a, update={"fecha_vencimiento": vence, "lote_cantidad": cantidad}
+            a,
+            update={
+                "fecha_vencimiento": vence,
+                "lote_cantidad": cantidad,
+                "lote_restante": queda,
+            },
         )
-        for a, vence, cantidad in session.exec(statement).all()
+        for a, vence, cantidad, queda in session.exec(statement).all()
     ]
     return AlertasPublic(data=data, count=count)
 
