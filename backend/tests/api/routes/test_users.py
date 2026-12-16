@@ -214,7 +214,7 @@ def _usuario_con_sesion(
 
 
 def test_update_user_me(client: TestClient, db: Session) -> None:
-    _, password, headers = _usuario_con_sesion(client, db)
+    user, password, headers = _usuario_con_sesion(client, db)
     full_name = "Updated Name"
     email = random_email()
     data = {"full_name": full_name, "email": email, "current_password": password}
@@ -228,11 +228,10 @@ def test_update_user_me(client: TestClient, db: Session) -> None:
     assert updated_user["email"] == email
     assert updated_user["full_name"] == full_name
 
-    user_query = select(User).where(User.email == email)
-    user_db = db.exec(user_query).first()
-    assert user_db
-    assert user_db.email == email
-    assert user_db.full_name == full_name
+    # La sesión del test guarda el usuario que creó: hay que recargarlo
+    db.refresh(user)
+    assert user.email == email
+    assert user.full_name == full_name
 
 
 def test_update_password_me(client: TestClient, db: Session) -> None:
