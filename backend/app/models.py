@@ -170,6 +170,13 @@ class TipoTransaccion(StrEnum):
     salida = "salida"
 
 
+# Por qué sale el stock: consumo (uso normal) o merma (se bota, por ejemplo un
+# lote vencido). Las entradas y los ajustes siempre son consumo
+class MotivoSalida(StrEnum):
+    consumo = "consumo"
+    merma = "merma"
+
+
 class TransaccionBase(SQLModel):
     tipo: TipoTransaccion
     # RN-03: entera y positiva. El tipo dice si suma o resta
@@ -180,6 +187,7 @@ class TransaccionBase(SQLModel):
     # alerta_caducidad; las salidas no la llevan (lo valida routes/transacciones.py)
     fecha_vencimiento: date | None = None
     nota: str | None = Field(default=None, max_length=255)
+    motivo: MotivoSalida = MotivoSalida.consumo
     # RESTRICT: no se puede borrar un producto con movimientos (RN-07). El índice
     # es para calcular el stock de un producto sin recorrer todo el historial
     producto_id: uuid.UUID = Field(
@@ -261,6 +269,12 @@ class AlertaPublic(SQLModel):
     lote_restante: int | None = None
 
 
+# Dar de baja un lote: cuántas unidades se botan. Se pide porque las salidas
+# no dicen de qué lote salen y lo que queda es un cálculo
+class BajaLote(SQLModel):
+    cantidad: int = Field(gt=0)
+
+
 class AlertasPublic(SQLModel):
     data: list[AlertaPublic]
     count: int
@@ -290,6 +304,8 @@ class ResumenProducto(SQLModel):
     stock_inicial: int
     entradas: int
     salidas: int
+    # Parte de las salidas que se botó (motivo merma)
+    mermas: int
     # Neto de los ajustes del periodo, con signo: un ajuste de salida resta
     ajustes: int
     stock_final: int

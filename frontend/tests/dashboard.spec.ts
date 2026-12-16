@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test"
 import {
   createProducto,
   createProductoPorVencer,
+  findRow,
   valorInventario,
 } from "./utils/inventario"
 
@@ -131,6 +132,30 @@ test("Un lote vencido sale en Vencidos y no en Por vencer", async ({
       name: `Descartar alerta de ${producto.nombre}`,
     }),
   ).toBeVisible()
+})
+
+test("Da de baja un lote vencido como merma", async ({ page, request }) => {
+  const { producto } = await createProductoPorVencer(request, -2)
+  const alerta = page
+    .getByRole("tabpanel")
+    .getByRole("listitem")
+    .filter({ hasText: producto.nombre })
+  const dialogo = page.getByRole("dialog")
+
+  await abrirDashboard(page, "Vencidos")
+  await alerta
+    .getByRole("button", { name: `Dar de baja lote de ${producto.nombre}` })
+    .click()
+  // Viene con lo que queda del lote; se corrige con el conteo
+  const cantidad = dialogo.getByLabel("Cantidad a botar")
+  await expect(cantidad).toHaveValue("3")
+  await cantidad.fill("2")
+  await dialogo.getByRole("button", { name: "Dar de baja" }).click()
+
+  await expect(page.getByText("dado de baja como merma")).toBeVisible()
+  await expect(alerta).toHaveCount(0)
+  await page.goto("/productos")
+  await expect(await findRow(page, producto.nombre)).toContainText("1 unidad")
 })
 
 test("Las alertas de stock mínimo no se pueden descartar", async ({

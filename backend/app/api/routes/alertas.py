@@ -8,14 +8,20 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import col, func, select
 
 from app import crud
-from app.api.deps import Limit, SessionDep, Skip, get_current_user
+from app.api.deps import CurrentUser, Limit, SessionDep, Skip, get_current_user
 from app.models import (
     Alerta,
     AlertaPublic,
     AlertasPublic,
+    BajaLote,
     EstadoAlerta,
+    MotivoSalida,
+    Producto,
     TipoAlerta,
+    TipoTransaccion,
     Transaccion,
+    TransaccionCreate,
+    TransaccionPublic,
     get_datetime_utc,
 )
 
@@ -100,3 +106,50 @@ def cerrar_alerta(session: SessionDep, id: uuid.UUID) -> Any:
         session.commit()
         session.refresh(alerta)
     return alerta
+
+
+@router.post("/{id}/dar-de-baja", response_model=TransaccionPublic)
+def dar_de_baja(
+    session: SessionDep, current_user: CurrentUser, id: uuid.UUID, baja: BajaLote
+) -> Any:
+    """
+    Bota un lote con alerta de caducidad: registra una salida con motivo merma y
+    cierra la alerta, las dos cosas o ninguna.
+    """
+    alerta = session.get(Alerta, id)
+    if not alerta:
+        raise HTTPException(status_code=404, detail="Alerta no encontrada")
+    if alerta.tipo != TipoAlerta.caducidad or alerta.estado != EstadoAlerta.activa:
+        raise HTTPException(
+            status_code=400,
+            detail="Solo se da de baja un lote con alerta de caducidad activa",
+        )
+    producto = session.get(Producto, alerta.producto_id)
+    assert producto  # la alerta se borra con su producto (CASCADE)
+    # Se cierra a mano porque la salida gasta el lote más viejo, que puede no ser
+    # este. Va en la misma transacción que la salida: si falta stock,
+    # registrar_transaccion hace rollback y la alerta sigue activa
+    alerta.estado = EstadoAlerta.cerrada
+    alerta.fecha_cierre = get_datetime_utc()
+    session.add(alerta)
+    try:
+        transaccion = crud.registrar_transaccion(
+            session=session,
+            producto=producto,
+            transaccion_in=TransaccionCreate(
+                tipo=TipoTransaccion.salida,
+                cantidad=baja.cantidad,
+                motivo=MotivoSalida.merma,
+                nota="Dado de baja por caducidad",
+                producto_id=producto.id,
+            ),
+            usuario_id=current_user.id,
+        )
+    except crud.StockInsuficiente as e:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Stock insuficiente: hay {e.disponible} {producto.unidad}",
+        )
+    return TransaccionPublic.model_validate(
+        transaccion, update={"usuario": current_user.full_name or current_user.email}
+    )

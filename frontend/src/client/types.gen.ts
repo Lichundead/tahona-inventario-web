@@ -63,6 +63,16 @@ export type AlertasPublic = {
 };
 
 /**
+ * BajaLote
+ */
+export type BajaLote = {
+    /**
+     * Cantidad
+     */
+    cantidad: number;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -200,6 +210,11 @@ export type Message = {
      */
     message: string;
 };
+
+/**
+ * MotivoSalida
+ */
+export type MotivoSalida = 'consumo' | 'merma';
 
 /**
  * NewPassword
@@ -382,6 +397,10 @@ export type ResumenProducto = {
      */
     salidas: number;
     /**
+     * Mermas
+     */
+    mermas: number;
+    /**
      * Ajustes
      */
     ajustes: number;
@@ -462,6 +481,7 @@ export type TransaccionCreate = {
      * Nota
      */
     nota?: string | null;
+    motivo?: MotivoSalida;
     /**
      * Producto Id
      */
@@ -489,6 +509,7 @@ export type TransaccionPublic = {
      * Nota
      */
     nota?: string | null;
+    motivo?: MotivoSalida;
     /**
      * Producto Id
      */
@@ -1480,6 +1501,36 @@ export type alertasCerrarAlertaResponses = {
 };
 
 export type alertasCerrarAlertaResponse = alertasCerrarAlertaResponses[keyof alertasCerrarAlertaResponses];
+
+export type alertasDarDeBajaData = {
+    body: BajaLote;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/alertas/{id}/dar-de-baja';
+};
+
+export type alertasDarDeBajaErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type alertasDarDeBajaError = alertasDarDeBajaErrors[keyof alertasDarDeBajaErrors];
+
+export type alertasDarDeBajaResponses = {
+    /**
+     * Successful Response
+     */
+    200: TransaccionPublic;
+};
+
+export type alertasDarDeBajaResponse = alertasDarDeBajaResponses[keyof alertasDarDeBajaResponses];
 
 export type informesReadResumenData = {
     body?: never;

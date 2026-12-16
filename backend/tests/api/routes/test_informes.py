@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app.core.config import settings
-from app.models import Producto, TipoTransaccion, Transaccion
+from app.models import MotivoSalida, Producto, TipoTransaccion, Transaccion
 from tests.utils.inventario import create_random_producto
 from tests.utils.user import create_random_user
 
@@ -25,6 +25,7 @@ def mover(
     cantidad: int,
     fecha: datetime,
     es_ajuste: bool = False,
+    motivo: MotivoSalida = MotivoSalida.consumo,
 ) -> None:
     # Straight to the DB: the API always stamps fecha with now
     db.add(
@@ -32,6 +33,7 @@ def mover(
             tipo=tipo,
             cantidad=cantidad,
             es_ajuste=es_ajuste,
+            motivo=motivo,
             fecha=fecha,
             producto_id=producto.id,
             usuario_id=create_random_user(db).id,
@@ -81,6 +83,22 @@ def test_resumen_cuadra_con_el_stock(
     hasta_hoy = resumen(client, h, p.id, DIA, datetime.now(UTC) + timedelta(minutes=1))
     r = client.get(f"{API}/productos/{p.id}", headers=h)
     assert hasta_hoy["stock_final"] == r.json()["stock"] == 18
+
+
+def test_mermas_son_parte_de_las_salidas_del_periodo(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    p = create_random_producto(db)
+    MERMA = MotivoSalida.merma
+    mover(db, p, ENTRADA, 10, DIA - timedelta(days=1))
+    mover(db, p, SALIDA, 1, DIA - timedelta(hours=1), motivo=MERMA)  # before
+    mover(db, p, SALIDA, 2, DIA + timedelta(hours=1))
+    mover(db, p, SALIDA, 3, DIA + timedelta(hours=2), motivo=MERMA)
+
+    fila = resumen(
+        client, normal_user_token_headers, p.id, DIA, DIA + timedelta(days=1)
+    )
+    assert (fila["salidas"], fila["mermas"], fila["stock_final"]) == (5, 3, 4)
 
 
 def test_desde_cuenta_y_hasta_no(

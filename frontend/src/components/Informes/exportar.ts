@@ -10,7 +10,7 @@ import { pesos } from "@/components/Productos/columns"
 import { categoriasQueryOptions } from "@/components/Productos/ProductoForm"
 import { productosQueryOptions } from "@/components/Transacciones/TransaccionForm"
 import logoUrl from "/assets/images/tahona-logo.webp"
-import { valorFinal } from "./columns"
+import { valorFinal, valorMermas } from "./columns"
 import { etiqueta, hoy, limites, mesActual } from "./periodo"
 
 // Lo que llevan el PDF y el Excel, ya calculado: solo los productos con
@@ -26,6 +26,8 @@ export type Informe = {
   totales: { entradas: number; salidas: number; ajustes: number }
   // Valor de todo el inventario al cierre, no solo de los productos listados
   valor: number
+  // Valor de lo botado en el periodo, al precio de hoy
+  mermas: number
   productos: (ResumenProducto & { categoria: string; bajo: boolean })[]
   movimientos: Movimiento[]
   dias: { dia: string; entradas: number; salidas: number; ajustes: number }[]
@@ -33,7 +35,7 @@ export type Informe = {
 
 type Movimiento = {
   fecha: Date
-  tipo: "Entrada" | "Salida"
+  tipo: "Entrada" | "Salida" | "Merma"
   ajuste: boolean
   producto: string
   categoria: string
@@ -94,7 +96,12 @@ export async function reunirInforme(
     stock.set(t.producto_id, queda)
     return {
       fecha: new Date(t.fecha),
-      tipo: t.tipo === "entrada" ? "Entrada" : "Salida",
+      tipo:
+        t.tipo === "entrada"
+          ? "Entrada"
+          : t.motivo === "merma"
+            ? "Merma"
+            : "Salida",
       ajuste: !!t.es_ajuste,
       producto: p?.nombre ?? "Producto no disponible",
       categoria: categoriaDe(t.producto_id),
@@ -146,6 +153,7 @@ export async function reunirInforme(
       ajustes: cuenta((m) => m.ajuste),
     },
     valor: resumen.reduce((s, r) => s + valorFinal(r), 0),
+    mermas: resumen.reduce((s, r) => s + valorMermas(r), 0),
     productos: resumen
       .filter((r) => r.entradas || r.salidas || r.ajustes)
       .map((r) => ({
@@ -264,6 +272,7 @@ export async function exportarPdf(informe: Informe) {
         "Salidas",
         "Ajustes",
         "Productos con movimiento",
+        "Mermas",
         "Valor al cierre",
       ],
     ],
@@ -273,6 +282,7 @@ export async function exportarPdf(informe: Informe) {
         totales.salidas,
         totales.ajustes,
         informe.productos.length,
+        pesos.format(informe.mermas),
         pesos.format(informe.valor),
       ],
     ],
@@ -363,7 +373,7 @@ export async function exportarPdf(informe: Informe) {
   y = finDe() + 6
 
   seccion("2. Resumen por producto")
-  const estado = 9
+  const estado = 10
   autoTable(doc, {
     ...comun,
     startY: y,
@@ -374,6 +384,7 @@ export async function exportarPdf(informe: Informe) {
         "Inicial",
         "Entradas",
         "Salidas",
+        "Mermas",
         "Ajustes",
         "Final",
         "Valor final",
@@ -387,6 +398,7 @@ export async function exportarPdf(informe: Informe) {
       p.stock_inicial,
       conSigno(p.entradas),
       conSigno(-p.salidas),
+      conSigno(-p.mermas),
       conSigno(p.ajustes),
       p.stock_final,
       p.precio_unitario ? pesos.format(valorFinal(p)) : "Sin precio",
@@ -398,12 +410,13 @@ export async function exportarPdf(informe: Informe) {
       3: num,
       4: num,
       5: num,
-      6: { ...num, fontStyle: "bold" },
-      7: num,
+      6: num,
+      7: { ...num, fontStyle: "bold" },
       8: num,
+      9: num,
     },
     didParseCell: (celda) => {
-      alinear([2, 3, 4, 5, 6, 7, 8])(celda)
+      alinear([2, 3, 4, 5, 6, 7, 8, 9])(celda)
       const { section, column, cell } = celda
       if (section === "body" && column.index === estado && cell.raw !== "OK") {
         cell.styles.textColor = ROJO
@@ -489,6 +502,7 @@ export async function exportarExcel(informe: Informe) {
       "Inicial",
       "Entradas",
       "Salidas",
+      "Mermas",
       "Ajustes",
       "Final",
       "Valor final",
@@ -502,6 +516,7 @@ export async function exportarExcel(informe: Informe) {
       numero(p.stock_inicial),
       numero(p.entradas),
       numero(p.salidas),
+      numero(p.mermas),
       numero(p.ajustes),
       { ...numero(p.stock_final), fontWeight: "bold" as const },
       // Sin precio, la celda queda vacía en vez de un 0 que parece un dato
@@ -525,6 +540,8 @@ export async function exportarExcel(informe: Informe) {
     ["Incluye", "Solo productos con movimientos en el periodo"],
     ["Cantidad", "Positiva = entra a la bodega · negativa = sale"],
     ["Ajuste", "Sí = corrección de un conteo, no un movimiento real"],
+    ["Mermas", "Parte de las salidas que se botó (lotes vencidos)"],
+    ["Valor de mermas", pesos.format(informe.mermas)],
     ["Valor al cierre", pesos.format(informe.valor)],
     [
       "Valor final",
@@ -547,7 +564,7 @@ export async function exportarExcel(informe: Informe) {
     {
       data: resumen,
       sheet: "Resumen por producto",
-      columns: [30, 16, 9, 10, 10, 10, 10, 10, 14, 10, 12].map((width) => ({
+      columns: [30, 16, 9, 10, 10, 10, 10, 10, 10, 14, 10, 12].map((width) => ({
         width,
       })),
       stickyRowsCount: 1,

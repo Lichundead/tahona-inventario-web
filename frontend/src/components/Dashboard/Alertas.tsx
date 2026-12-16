@@ -20,6 +20,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
 import { cn } from "@/lib/utils"
@@ -237,6 +239,95 @@ function DescartarAlerta({
   )
 }
 
+// Bota un lote vencido: registra la salida como merma y cierra su alerta. La
+// cantidad viene calculada (lo que entró primero sale primero) y se puede
+// corregir con el conteo físico
+function DarDeBaja({
+  alerta,
+  producto,
+}: {
+  alerta: AlertaPublic
+  producto: ProductoPublic | undefined
+}) {
+  const nombre = producto?.nombre ?? "producto"
+  const [isOpen, setIsOpen] = useState(false)
+  const [cantidad, setCantidad] = useState(String(alerta.lote_restante || 1))
+  const queryClient = useQueryClient()
+  const { showSuccessToast, showErrorToast } = useCustomToast()
+  const baja = useMutation({
+    mutationFn: () =>
+      AlertasService.darDeBaja({
+        path: { id: alerta.id },
+        body: { cantidad: Number(cantidad) },
+      }),
+    onSuccess: () => {
+      showSuccessToast(`Lote de ${nombre} dado de baja como merma.`)
+      setIsOpen(false)
+    },
+    onError: handleError.bind(showErrorToast),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["productos"] })
+      queryClient.invalidateQueries({ queryKey: ["transacciones"] })
+      queryClient.invalidateQueries({ queryKey: ["alertas"] })
+    },
+  })
+
+  return (
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          Dar de baja<span className="sr-only"> lote de {nombre}</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            baja.mutate()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Dar de baja lote de {nombre}</DialogTitle>
+            <DialogDescription>
+              Se registra como merma: baja el stock y cierra la alerta. La
+              cantidad es un cálculo; corrígela si el conteo no coincide.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 grid gap-2">
+            <Label htmlFor={`baja-${alerta.id}`}>
+              Cantidad a botar ({producto?.unidad ?? "unidades"})
+            </Label>
+            <Input
+              id={`baja-${alerta.id}`}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              required
+              value={cantidad}
+              onChange={(e) => setCantidad(e.target.value)}
+            />
+          </div>
+          <DialogFooter className="mt-4">
+            <DialogClose asChild>
+              <Button variant="outline" disabled={baja.isPending}>
+                Cancelar
+              </Button>
+            </DialogClose>
+            <LoadingButton
+              type="submit"
+              variant="destructive"
+              loading={baja.isPending}
+            >
+              Dar de baja
+            </LoadingButton>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 // Lotes con stock cuya fecha ya pasó (vencidos) o llega en
 // DIAS_AVISO_CADUCIDAD días o menos (por vencer), el más próximo primero
 export function ListaLotes({
@@ -283,10 +374,13 @@ export function ListaLotes({
                   : alerta.mensaje}
               </span>
             </span>
-            <DescartarAlerta
-              alerta={alerta}
-              producto={p?.nombre ?? "producto"}
-            />
+            <span className="flex shrink-0 gap-1">
+              {vencidos && <DarDeBaja alerta={alerta} producto={p} />}
+              <DescartarAlerta
+                alerta={alerta}
+                producto={p?.nombre ?? "producto"}
+              />
+            </span>
           </li>
         )
       })}

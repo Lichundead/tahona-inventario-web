@@ -7,6 +7,7 @@ from sqlmodel import case, col, func, select
 from app import crud
 from app.api.deps import SessionDep, get_current_user
 from app.models import (
+    MotivoSalida,
     Producto,
     ResumenProducto,
     ResumenPublic,
@@ -28,7 +29,8 @@ def read_resumen(
     """
     Stock at `desde`, entradas, salidas and ajustes in [desde, hasta), and stock at
     `hasta`, for every producto. Entradas and salidas leave out the ajustes, which
-    correct a count and come apart with their sign.
+    correct a count and come apart with their sign. Mermas are the part of the
+    salidas that was thrown away.
     """
     if hasta <= desde:
         raise HTTPException(
@@ -43,7 +45,7 @@ def read_resumen(
     def suma(condicion: Any, valor: Any) -> Any:
         return func.coalesce(func.sum(case((condicion, valor), else_=0)), 0)
 
-    # SQLModel tipa select() hasta 4 columnas; con 5 funciona igual
+    # SQLModel tipa select() hasta 4 columnas; con más funciona igual
     movimientos = (
         select(  # type: ignore[call-overload]  # ty: ignore[no-matching-overload]
             col(Transaccion.producto_id).label("producto_id"),
@@ -54,6 +56,10 @@ def read_resumen(
             suma(
                 en_periodo & ~ajuste & (tipo == TipoTransaccion.salida), cantidad
             ).label("salidas"),
+            suma(
+                en_periodo & ~ajuste & (col(Transaccion.motivo) == MotivoSalida.merma),
+                cantidad,
+            ).label("mermas"),
             suma(en_periodo & ajuste, crud._cantidad_con_signo()).label("ajustes"),
         )
         .where(fecha < hasta)
@@ -66,6 +72,7 @@ def read_resumen(
             func.coalesce(movimientos.c.inicial, 0),
             func.coalesce(movimientos.c.entradas, 0),
             func.coalesce(movimientos.c.salidas, 0),
+            func.coalesce(movimientos.c.mermas, 0),
             func.coalesce(movimientos.c.ajustes, 0),
         )
         .outerjoin(movimientos, col(Producto.id) == movimientos.c.producto_id)
@@ -79,12 +86,13 @@ def read_resumen(
             stock_inicial=inicial,
             entradas=entradas,
             salidas=salidas,
+            mermas=mermas,
             ajustes=ajustes,
             stock_final=inicial + entradas - salidas + ajustes,
             stock_minimo=producto.stock_minimo,
             precio_unitario=producto.precio_unitario,
         )
-        for producto, inicial, entradas, salidas, ajustes in session.exec(
+        for producto, inicial, entradas, salidas, mermas, ajustes in session.exec(
             statement
         ).all()
     ]

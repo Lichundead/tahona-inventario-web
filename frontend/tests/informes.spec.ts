@@ -19,6 +19,7 @@ for (const timezoneId of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
         "4",
         "0",
         "0",
+        "0",
         "4",
         "Sin precio",
       ]
