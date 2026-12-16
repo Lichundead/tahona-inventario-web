@@ -257,6 +257,33 @@ def test_token_que_ya_no_sirve_responde_401(client: TestClient, db: Session) -> 
         assert r.status_code == 401, r.json()
 
 
+def test_enlace_de_recuperacion_y_sesion_no_se_intercambian(
+    client: TestClient, db: Session
+) -> None:
+    # Los dos se firman con la misma clave (security.clave_de) y solo los separa
+    # lo que llevan en sub: el correo en el enlace, el id en la sesión. Si eso
+    # cambiara, un enlace de un correo serviría para entrar sin contraseña
+    password = random_lower_string()
+    user = create_user(
+        session=db, user_create=UserCreate(email=random_email(), password=password)
+    )
+    enlace = generate_password_reset_token(user=user)
+    r = client.get(
+        f"{settings.API_V1_STR}/users/me",
+        headers={"Authorization": f"Bearer {enlace}"},
+    )
+    assert r.status_code == 401, r.json()
+
+    sesion = create_access_token(user.id, user.hashed_password, timedelta(minutes=5))
+    r = client.post(
+        f"{settings.API_V1_STR}/reset-password/",
+        json={"token": sesion, "new_password": random_lower_string()},
+    )
+    assert r.status_code == 400, r.json()
+    db.refresh(user)
+    assert verify_password(password, user.hashed_password)[0]
+
+
 def test_login_bloquea_tras_varios_fallos(client: TestClient, db: Session) -> None:
     # Fuerza bruta: tras 5 contraseñas incorrectas, ni la correcta entra un rato
     password = random_lower_string()
