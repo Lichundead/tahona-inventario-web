@@ -3,7 +3,7 @@ name: Deploy
 # Despliega en FastAPI Cloud al empujar una etiqueta de versión (v1.5.0), no en
 # cada fusión: así varios PRs (los de Dependabot, por ejemplo) salen juntos.
 # Antes aplica las migraciones en Neon y crea el superusuario si no existe.
-# Configuración de secretos y variables: deployment.md
+# Configuración de secretos y variables: despliegue.md del repo privado de documentación
 on:
   push:
     tags:

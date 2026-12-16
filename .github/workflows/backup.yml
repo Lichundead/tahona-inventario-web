@@ -2,7 +2,7 @@ name: Backup DB
 
 # Copia diaria de la base de datos de Neon. El repositorio es público y los
 # artefactos se pueden descargar, así que la copia va cifrada con
-# BACKUP_PASSPHRASE. Cómo restaurarla: deployment.md
+# BACKUP_PASSPHRASE. Cómo restaurarla: despliegue.md del repo privado de documentación
 on:
   schedule:
     - cron: "0 7 * * *" # 2:00 a. m. en Colombia (UTC-5)

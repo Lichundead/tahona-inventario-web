@@ -86,7 +86,7 @@ Con la configuración `dev` actual, los correos que envía la aplicación (por e
 
 Para volver a trabajar otro día, basta con los pasos 3, 5 y 6: `doppler run -- docker compose up -d db mailpit`, luego `doppler run -- uv run fastapi dev` en `backend/` y `bun run dev` en la carpeta principal. Para apagar la base de datos: `doppler run -- docker compose down` (los datos se conservan).
 
-Al traer cambios de otra rama o de `main` que incluyan migraciones nuevas, tu base local no se actualiza sola: corre `doppler run -- uv run bash scripts/prestart.sh` en `backend/` (aplica las migraciones y crea el administrador si falta). En producción las aplica el despliegue (ver [deployment.md](deployment.md)).
+Al traer cambios de otra rama o de `main` que incluyan migraciones nuevas, tu base local no se actualiza sola: corre `doppler run -- uv run bash scripts/prestart.sh` en `backend/` (aplica las migraciones y crea el administrador si falta). En producción las aplica el despliegue (ver [despliegue.md](https://github.com/Tahona-Pasteleria/tahona-inventario-docs/blob/main/despliegue.md), en el repo privado de documentación).
 
 Después de cambiar modelos o rutas del backend:
 
@@ -98,7 +98,7 @@ cd .. && doppler run -- bash scripts/generate-client.sh   # regenera frontend/sr
 Sin Docker: apunta `DATABASE_URL` a tu propio PostgreSQL, por ejemplo
 `DATABASE_URL=postgresql://postgres:x@localhost:5433/app doppler run --preserve-env=DATABASE_URL -- uv run fastapi dev`. Hace falta `--preserve-env` porque Doppler pisa las variables que ya tengas definidas con sus propios valores.
 
-Más detalles (todo en Docker, migraciones, plantillas de correo, prek) en [development.md](development.md). El despliegue está en [deployment.md](deployment.md).
+Más detalles (todo en Docker, migraciones, plantillas de correo, prek) en [development.md](development.md). El despliegue está en [despliegue.md](https://github.com/Tahona-Pasteleria/tahona-inventario-docs/blob/main/despliegue.md), en el repo privado de documentación.
 
 ## Pruebas
 
@@ -116,7 +116,7 @@ Las pruebas end-to-end no borran nada, pero dejan en la base de datos los usuari
 
 ## Ramas y PR
 
-`main` es lo próximo que irá a producción: se despliega al empujar una etiqueta de versión `vX.Y.Z` (ver [deployment.md](deployment.md)). Por eso los cambios van en una rama desde `main`, por ejemplo `feat/valor-unitario`, y entran con un PR, que corre las pruebas del backend y las de Playwright antes de fusionar.
+`main` es lo próximo que irá a producción: se despliega al empujar una etiqueta de versión `vX.Y.Z` (ver [despliegue.md](https://github.com/Tahona-Pasteleria/tahona-inventario-docs/blob/main/despliegue.md), en el repo privado de documentación). Por eso los cambios van en una rama desde `main`, por ejemplo `feat/valor-unitario`, y entran con un PR, que corre las pruebas del backend y las de Playwright antes de fusionar.
 
 Si dos ramas cambian la API y hay conflicto en `frontend/src/client/`, no lo resuelvas a mano: quédate con la versión de `main` y vuelve a correr `doppler run -- bash scripts/generate-client.sh`.
 
@@ -148,16 +148,7 @@ Si dos ramas cambian la API y hay conflicto en `frontend/src/client/`, no lo res
 | Componentes de cada página (por ejemplo, las columnas de la tabla de productos) | `frontend/src/components/<Dominio>/`, como `frontend/src/components/Productos/` |
 | Pruebas end-to-end | `frontend/tests/` |
 | Función de las pruebas end-to-end que crea categorías, productos y entradas por la API | `frontend/tests/utils/inventario.ts` |
-| Plan y tareas del desarrollo inicial (noviembre de 2026) | `tasks/plan.md`, `tasks/todo.md` |
 
-## Reglas de negocio
+## Documentación privada
 
-Los códigos (RN-03, RF-023, CA-10…) vienen de la propuesta original del proyecto, que no está en el repositorio. Los comentarios del código y las pruebas los citan.
-
-- RN-03: las cantidades siguen siendo enteras. Cada producto tiene un campo `unidad` (bulto, botella, unidad) para saber qué se cuenta.
-- RF-019 y CA-10: la Tabla 14 de la propuesta trata el ajuste como un tercer tipo de transacción. Aquí un ajuste es una entrada o salida con `es_ajuste = true`, que solo registra el superusuario, y su cantidad siempre es positiva.
-- RF-023: cada producto tiene `alerta_caducidad`, activada por defecto, y con ella cada entrada exige `fecha_vencimiento`. Cuando un lote vence en `DIAS_AVISO_CADUCIDAD` días o menos (5 por defecto, en Doppler) y el producto tiene stock, se genera una alerta de caducidad, una sola por lote. Se revisa al consultar `/alertas`, después de cada movimiento y al editar el producto. La alerta se cierra cuando el producto se queda sin stock o cuando se le desactiva `alerta_caducidad`, no al pasar la fecha. Un lote cuya alerta ya se cerró no vuelve a avisar, ni siquiera si se reactiva `alerta_caducidad`. Los ajustes no llevan fecha de vencimiento, así que no generan alertas de lote. `GET /alertas` devuelve la fecha y la cantidad del lote de cada alerta, y el dashboard pone en la pestaña Vencidos los lotes cuya fecha es anterior a hoy, con la fecha local del navegador; el resto va en Por vencer. El "hoy" con que el backend genera las alertas se calcula en UTC: en Colombia, a partir de las 19:00 ya cuenta el día siguiente, así que el aviso puede llegar unas horas antes. No se sabe qué lote consumió cada salida, así que la alerta usa el stock total del producto.
-- RT-06: la propuesta menciona el código `23503`, pero PostgreSQL responde `23001` cuando un `ON DELETE RESTRICT` bloquea un borrado. La API responde 409 en los dos casos.
-- RN-13: no hay registro abierto. Se quitaron `/users/signup` y la opción de que cada usuario elimine su propia cuenta.
-- Carga inicial: no estaba en la propuesta. En "Mi cuenta", el superusuario descarga una plantilla de Excel, la llena con los productos y el stock que hay hoy, y la sube. La app primero la revisa sin guardar y, al confirmar, guarda todo o nada. Rechaza los productos que ya existen. Las categorías se comparan sin distinguir mayúsculas: «harinas» en la hoja usa la categoría «Harinas» que ya existe.
-- Precio unitario y valor: no estaban en la propuesta. Cada producto tiene `precio_unitario`, el costo de una unidad en pesos colombianos sin centavos (entero, mayor o igual a 0; 0 significa "sin precio"). El valor en bodega es precio × stock y lo calcula el frontend, porque la API ya devuelve los dos. Se ve en Productos (columna Valor y total de lo filtrado), en el dashboard (Valor del inventario) y en Informes (Valor final por producto y Valor al cierre, también en el PDF y el Excel). Siempre se usa el precio de hoy: no hay historial de precios ni costo por lote, así que en un periodo pasado el valor es una aproximación. Los productos sin precio no suman y se cuentan aparte.
+El despliegue, las reglas de negocio, los planes y las tareas están en el repo privado [tahona-inventario-docs](https://github.com/Tahona-Pasteleria/tahona-inventario-docs). Ahí se explica de dónde vienen los códigos que citan el código y las pruebas (RN-03, RF-023, CA-10…), y qué se decidió fuera de la propuesta: carga inicial, precio unitario, lo que queda de cada lote y merma.
