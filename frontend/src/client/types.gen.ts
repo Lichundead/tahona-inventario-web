@@ -629,6 +629,10 @@ export type UserUpdateMe = {
      * Email
      */
     email?: string | null;
+    /**
+     * Current Password
+     */
+    current_password?: string | null;
 };
 
 /**

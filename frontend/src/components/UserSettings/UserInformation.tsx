@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
+import { PasswordInput } from "@/components/ui/password-input"
 import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
 import { cn } from "@/lib/utils"
@@ -24,6 +25,7 @@ import { handleError } from "@/utils"
 const formSchema = z.object({
   full_name: z.string().max(30).optional(),
   email: z.email({ message: "Correo electrónico no válido" }),
+  current_password: z.string().optional(),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -44,6 +46,9 @@ const UserInformation = () => {
     },
   })
 
+  // Con el correo se recupera la cuenta: cambiarlo pide la contraseña actual
+  const cambiaCorreo = form.watch("email") !== currentUser?.email
+
   const toggleEditMode = () => {
     setEditMode(!editMode)
   }
@@ -53,6 +58,7 @@ const UserInformation = () => {
       UsersService.updateUserMe({ body: data }),
     onSuccess: () => {
       showSuccessToast("Datos actualizados")
+      form.resetField("current_password")
       toggleEditMode()
     },
     onError: handleError.bind(showErrorToast),
@@ -70,6 +76,7 @@ const UserInformation = () => {
     }
     if (data.email !== currentUser?.email) {
       updateData.email = data.email
+      updateData.current_password = data.current_password
     }
 
     mutation.mutate(updateData)
@@ -146,6 +153,28 @@ const UserInformation = () => {
               )
             }
           />
+
+          {editMode && cambiaCorreo && (
+            <FormField
+              control={form.control}
+              name="current_password"
+              render={({ field, fieldState }) => (
+                <FormItem>
+                  <FormLabel>Contraseña actual</FormLabel>
+                  <FormControl>
+                    <PasswordInput
+                      required
+                      placeholder="••••••••"
+                      autoComplete="current-password"
+                      aria-invalid={fieldState.invalid}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
 
           <div className="flex gap-3">
             {editMode ? (

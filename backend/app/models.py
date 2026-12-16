@@ -49,6 +49,8 @@ class UserUpdate(SQLModel):
 class UserUpdateMe(SQLModel):
     full_name: str | None = Field(default=None, max_length=255)
     email: EmailStr | None = Field(default=None, max_length=255)
+    # Solo se pide para cambiar el correo (ver users.update_user_me)
+    current_password: str | None = Field(default=None, max_length=128)
 
 
 class UpdatePassword(SQLModel):
