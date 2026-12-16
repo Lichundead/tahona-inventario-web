@@ -42,6 +42,10 @@ export type AlertaPublic = {
      * Lote Cantidad
      */
     lote_cantidad?: number | null;
+    /**
+     * Lote Restante
+     */
+    lote_restante?: number | null;
 };
 
 /**

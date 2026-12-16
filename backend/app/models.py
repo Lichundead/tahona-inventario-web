@@ -257,6 +257,8 @@ class AlertaPublic(SQLModel):
     # separa los lotes vencidos de los que están por vencer
     fecha_vencimiento: date | None = None
     lote_cantidad: int | None = None
+    # Lo que queda del lote, calculado con crud.restante_por_lote
+    lote_restante: int | None = None
 
 
 class AlertasPublic(SQLModel):
