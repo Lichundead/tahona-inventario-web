@@ -47,7 +47,9 @@ jobs:
   test-playwright:
     needs:
       - changes
-    if: ${{ needs.changes.outputs.changed == 'true' }}
+    # El filtro solo mira el último commit: al desplegar una etiqueta, que junta
+    # varios PRs, se corre siempre
+    if: ${{ needs.changes.outputs.changed == 'true' || github.event_name != 'pull_request' }}
     timeout-minutes: 15
     runs-on: ubuntu-latest
     strategy:
@@ -100,7 +102,7 @@ jobs:
       - test-playwright
       - changes
     # Merge reports after playwright-tests, even if some shards have failed
-    if: ${{ !cancelled() && needs.changes.outputs.changed == 'true' }}
+    if: ${{ !cancelled() && (needs.changes.outputs.changed == 'true' || github.event_name != 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
