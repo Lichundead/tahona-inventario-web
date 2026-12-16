@@ -66,6 +66,12 @@ test.describe("Edit user email", () => {
 
     await page.getByRole("button", { name: "Editar" }).click()
     await page.getByLabel("Correo electrónico").fill(updatedEmail)
+    // Cambiar el correo pide la contraseña; el formulario de contraseña de la
+    // misma página tiene otro campo con la misma etiqueta
+    await page
+      .getByRole("region", { name: "Mi perfil" })
+      .getByLabel("Contraseña actual")
+      .fill(password)
     await page.getByRole("button", { name: "Guardar" }).click()
 
     await expect(page.getByText("Datos actualizados")).toBeVisible()

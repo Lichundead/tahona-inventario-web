@@ -198,15 +198,29 @@ def test_retrieve_users(
         assert "email" in item
 
 
-def test_update_user_me(
-    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
-) -> None:
+def _usuario_con_sesion(
+    client: TestClient, db: Session
+) -> tuple[User, str, dict[str, str]]:
+    """Usuario propio con su contraseña conocida: la del usuario normal de
+    conftest cambia en cada sesión de tests."""
+    password = random_lower_string()
+    user = crud.create_user(
+        session=db, user_create=UserCreate(email=random_email(), password=password)
+    )
+    headers = user_authentication_headers(
+        client=client, email=user.email, password=password
+    )
+    return user, password, headers
+
+
+def test_update_user_me(client: TestClient, db: Session) -> None:
+    _, password, headers = _usuario_con_sesion(client, db)
     full_name = "Updated Name"
     email = random_email()
-    data = {"full_name": full_name, "email": email}
+    data = {"full_name": full_name, "email": email, "current_password": password}
     r = client.patch(
         f"{settings.API_V1_STR}/users/me",
-        headers=normal_user_token_headers,
+        headers=headers,
         json=data,
     )
     assert r.status_code == 200
@@ -260,22 +274,53 @@ def test_update_password_me_incorrect_password(
     assert updated_user["detail"] == "Contraseña incorrecta"
 
 
-def test_update_user_me_email_exists(
-    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
-) -> None:
-    username = random_email()
-    password = random_lower_string()
-    user_in = UserCreate(email=username, password=password)
-    user = crud.create_user(session=db, user_create=user_in)
+def test_update_user_me_email_exists(client: TestClient, db: Session) -> None:
+    _, password, headers = _usuario_con_sesion(client, db)
+    otro = crud.create_user(
+        session=db,
+        user_create=UserCreate(email=random_email(), password=random_lower_string()),
+    )
 
-    data = {"email": user.email}
+    data = {"email": otro.email, "current_password": password}
     r = client.patch(
         f"{settings.API_V1_STR}/users/me",
-        headers=normal_user_token_headers,
+        headers=headers,
         json=data,
     )
     assert r.status_code == 409
     assert r.json()["detail"] == "Ya existe un usuario con este correo"
+
+
+def test_update_user_me_email_exige_contrasena(client: TestClient, db: Session) -> None:
+    # Con solo la sesión no se cambia el correo: con él se recupera la cuenta.
+    # Tampoco revela si el correo ya existe (400 antes que 409)
+    user, password, headers = _usuario_con_sesion(client, db)
+    otro = crud.create_user(
+        session=db,
+        user_create=UserCreate(email=random_email(), password=random_lower_string()),
+    )
+    url = f"{settings.API_V1_STR}/users/me"
+    for data in (
+        {"email": random_email()},
+        {"email": random_email(), "current_password": "incorrecta"},
+        {"email": otro.email},
+    ):
+        r = client.patch(url, headers=headers, json=data)
+        assert r.status_code == 400, data
+        assert r.json()["detail"] == "Contraseña incorrecta"
+    db.refresh(user)
+    email_original = user.email
+
+    # El nombre se sigue cambiando sin contraseña, y el mismo correo con otras
+    # mayúsculas no cuenta como cambio
+    r = client.patch(
+        url,
+        headers=headers,
+        json={"full_name": "Sin contraseña", "email": email_original.upper()},
+    )
+    assert r.status_code == 200
+    assert r.json()["full_name"] == "Sin contraseña"
+    assert "current_password" not in r.json()
 
 
 def test_update_password_me_same_password_error(

@@ -89,14 +89,22 @@ def update_user_me(
     """
     Update own user.
     """
-
+    # Con el correo se recupera la contraseña: si bastara la sesión, quien la
+    # encuentre abierta cambiaría el correo y se quedaría con la cuenta. Va antes
+    # del 409 para no revelar a esa persona qué correos existen
+    if user_in.email and user_in.email.lower() != current_user.email.lower():
+        verified, _ = verify_password(
+            user_in.current_password or "", current_user.hashed_password
+        )
+        if not verified:
+            raise HTTPException(status_code=400, detail="Contraseña incorrecta")
     if user_in.email:
         existing_user = crud.get_user_by_email(session=session, email=user_in.email)
         if existing_user and existing_user.id != current_user.id:
             raise HTTPException(
                 status_code=409, detail="Ya existe un usuario con este correo"
             )
-    user_data = user_in.model_dump(exclude_unset=True)
+    user_data = user_in.model_dump(exclude_unset=True, exclude={"current_password"})
     current_user.sqlmodel_update(user_data)
     session.add(current_user)
     session.commit()
