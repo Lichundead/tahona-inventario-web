@@ -6,7 +6,7 @@ La aplicación se despliega gratis con tres servicios:
 |---|---|---|
 | Aplicación (API + frontend) | [FastAPI Cloud](https://fastapicloud.com), plan Hobby | El backend sirve también el frontend compilado, en el mismo dominio |
 | Base de datos | [Neon](https://neon.com), plan Free | PostgreSQL |
-| Despliegue y copias | GitHub Actions | `deploy.yml` despliega al fusionar en `main`; `backup.yml` hace una copia diaria |
+| Despliegue y copias | GitHub Actions | `deploy.yml` despliega al empujar una etiqueta de versión; `backup.yml` hace una copia diaria |
 
 > **Peligro: las pruebas borran la base de datos.** `pytest` vacía todas las tablas al
 > terminar y `scripts/test.sh` borra el volumen de Docker. Nunca pongas el `DATABASE_URL`
@@ -106,18 +106,27 @@ Para comprobarlo después de desplegar, entra como superusuario en `https://<tu-
 
 ## Desplegar
 
-Cada vez que se fusiona un PR en `main`, `deploy.yml`:
+Fusionar un PR en `main` no despliega: se despliega al empujar una etiqueta `vX.Y.Z` que apunte a un commit de `main`. Así varios PRs (los de Dependabot, por ejemplo) salen en un solo despliegue. Para publicar lo que haya en `main`:
 
-1. Ejecuta los tests del backend (`test-backend.yml`) y los de Playwright (`playwright.yml`) a la vez. Si alguno falla, se detiene: no migra ni despliega. Con los de Playwright, el despliegue tarda unos 5 minutos.
-2. Compila el frontend en `backend/app/frontend` (`.fastapicloudignore` lo incluye en la subida aunque esté en `.gitignore`).
-3. Ejecuta `backend/scripts/prestart.sh` contra Neon: aplica las migraciones y crea el superusuario si no existe.
-4. Despliega con `fastapi deploy`.
+```bash
+gh release create v1.5.0 --target main --generate-notes
+```
 
-También se puede lanzar a mano desde **Actions → Deploy → Run workflow**.
+Eso crea la etiqueta y una release con la lista de PRs incluidos. Con git solo: `git switch main && git pull && git tag v1.5.0 && git push origin v1.5.0`.
+
+Al recibir la etiqueta, `deploy.yml`:
+
+1. Comprueba que el commit está en `main`. Si no, se detiene sin tocar Neon.
+2. Ejecuta los tests del backend (`test-backend.yml`) y los de Playwright (`playwright.yml`) a la vez. Si alguno falla, se detiene: no migra ni despliega. Con los de Playwright, el despliegue tarda unos 5 minutos.
+3. Compila el frontend en `backend/app/frontend` (`.fastapicloudignore` lo incluye en la subida aunque esté en `.gitignore`), con el número de versión de la etiqueta.
+4. Ejecuta `backend/scripts/prestart.sh` contra Neon: aplica las migraciones y crea el superusuario si no existe.
+5. Despliega con `fastapi deploy`.
+
+También se puede lanzar a mano desde **Actions → Deploy → Run workflow**, eligiendo `main` o una etiqueta. Volver a una etiqueta anterior solo funciona si desde entonces no se añadieron migraciones: `alembic upgrade head` falla con una revisión que el código viejo no conoce y el despliegue se detiene antes de subir nada.
 
 ### Número de versión
 
-El pie de página muestra el campo `version` de `frontend/package.json`. No cambia solo: súbelo en el mismo PR, antes de fusionarlo, según lo que cambie para quien usa la app:
+El pie de página muestra la etiqueta sin la `v` (`v1.5.0` → `1.5.0`). En local sale `dev`. El campo `version` de `frontend/package.json` ya no se usa. Elige el número según lo que cambie para quien usa la app desde la versión anterior:
 
 | Cambio | Ejemplo |
 |---|---|
@@ -125,7 +134,7 @@ El pie de página muestra el campo `version` de `frontend/package.json`. No camb
 | Función nueva o algo que se usa distinto | `1.2.1` → `1.3.0` |
 | Cambio grande que obliga a reaprender la app o a migrar datos a mano | `1.3.0` → `2.0.0` |
 
-Los PR que solo tocan documentación, tests o CI no necesitan subirlo.
+Si desde la última etiqueta solo cambiaron dependencias, documentación, tests o CI, no hace falta desplegar; cuando sí, cuenta como arreglo.
 
 ### Comprobar el despliegue
 

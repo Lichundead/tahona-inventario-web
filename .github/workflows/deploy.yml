@@ -1,12 +1,13 @@
 name: Deploy
 
-# Despliega en FastAPI Cloud cada vez que algo llega a main (al fusionar un PR).
+# Despliega en FastAPI Cloud al empujar una etiqueta de versión (v1.5.0), no en
+# cada fusión: así varios PRs (los de Dependabot, por ejemplo) salen juntos.
 # Antes aplica las migraciones en Neon y crea el superusuario si no existe.
 # Configuración de secretos y variables: deployment.md
 on:
   push:
-    branches:
-      - main
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
 
 permissions:
@@ -32,6 +33,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # historia y etiquetas, para las dos comprobaciones de abajo
+      # Una etiqueta en una rama sin fusionar migraría Neon con código sin revisar
+      - name: Check the commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -41,7 +46,12 @@ jobs:
       # Se compila en backend/app/frontend; .fastapicloudignore lo incluye en la
       # subida aunque .gitignore lo excluya
       - name: Build frontend
-        run: bun run --filter frontend build
+        # El pie de página muestra la etiqueta sin la v (1.5.0); lanzado a mano
+        # fuera de una etiqueta sale algo como 1.5.0-3-gabc1234
+        run: |
+          VITE_APP_VERSION="$(git describe --tags --always)"
+          export VITE_APP_VERSION="${VITE_APP_VERSION#v}"
+          bun run --filter frontend build
         env:
           # Mismo origen que la API: el backend sirve el frontend
           VITE_API_URL: ""
