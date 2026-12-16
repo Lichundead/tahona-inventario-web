@@ -11,6 +11,7 @@ from sqlmodel import col, func, select
 from app import crud
 from app.api.deps import CurrentUser, Limit, SessionDep, Skip, get_current_user
 from app.models import (
+    MotivoSalida,
     Producto,
     TipoTransaccion,
     Transaccion,
@@ -110,6 +111,12 @@ def create_transaccion(
     if transaccion_in.es_ajuste and transaccion_in.fecha_vencimiento is not None:
         raise HTTPException(
             status_code=400, detail="Los ajustes no llevan fecha de vencimiento"
+        )
+    if transaccion_in.motivo == MotivoSalida.merma and (
+        es_entrada or transaccion_in.es_ajuste
+    ):
+        raise HTTPException(
+            status_code=400, detail="Solo una salida que no es ajuste puede ser merma"
         )
     # El control de stock y el bloqueo contra salidas simultáneas están en crud
     try:

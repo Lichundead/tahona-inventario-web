@@ -240,3 +240,70 @@ def test_hoy_es_el_dia_de_colombia(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(crud, "datetime", Reloj)
     assert crud.hoy() == date(2026, 12, 15)
+
+
+def test_dar_de_baja_registra_la_merma_y_cierra_la_alerta(
+    client: TestClient, db: Session, normal_user_token_headers: dict[str, str]
+) -> None:
+    h = normal_user_token_headers
+    API = settings.API_V1_STR
+    producto = create_random_producto(db, alerta_caducidad=True)
+    mover(db, producto, TipoTransaccion.entrada, 3, vence_en_dias=-2)
+    mover(db, producto, TipoTransaccion.entrada, 5, vence_en_dias=DIAS + 10)
+    [alerta] = alertas_caducidad(db, producto)
+
+    r = client.post(
+        f"{API}/alertas/{alerta.id}/dar-de-baja", headers=h, json={"cantidad": 3}
+    )
+    assert r.status_code == 200, r.text
+    assert (r.json()["tipo"], r.json()["motivo"]) == ("salida", "merma")
+    assert crud.get_stock(session=db, producto_id=producto.id) == 5
+    [alerta] = alertas_caducidad(db, producto)
+    assert alerta.estado == EstadoAlerta.cerrada
+
+    # Already closed: no second baja
+    r = client.post(
+        f"{API}/alertas/{alerta.id}/dar-de-baja", headers=h, json={"cantidad": 1}
+    )
+    assert r.status_code == 400
+    assert crud.get_stock(session=db, producto_id=producto.id) == 5
+
+
+def test_dar_de_baja_sin_stock_no_guarda_nada(
+    client: TestClient, db: Session, normal_user_token_headers: dict[str, str]
+) -> None:
+    h = normal_user_token_headers
+    API = settings.API_V1_STR
+    producto = create_random_producto(db, alerta_caducidad=True, stock_minimo=10)
+    mover(db, producto, TipoTransaccion.entrada, 3, vence_en_dias=-2)
+    [alerta] = alertas_caducidad(db, producto)
+
+    r = client.post(
+        f"{API}/alertas/{alerta.id}/dar-de-baja", headers=h, json={"cantidad": 4}
+    )
+    assert r.status_code == 400
+    assert "hay 3" in r.json()["detail"]
+    assert crud.get_stock(session=db, producto_id=producto.id) == 3
+    [alerta] = alertas_caducidad(db, producto)
+    assert alerta.estado == EstadoAlerta.activa
+
+    r = client.post(
+        f"{API}/alertas/{alerta.id}/dar-de-baja", headers=h, json={"cantidad": 0}
+    )
+    assert r.status_code == 422
+
+    stock = db.exec(
+        select(Alerta).where(
+            Alerta.producto_id == producto.id,
+            Alerta.tipo == TipoAlerta.stock_minimo,
+        )
+    ).one()
+    r = client.post(
+        f"{API}/alertas/{stock.id}/dar-de-baja", headers=h, json={"cantidad": 1}
+    )
+    assert r.status_code == 400
+
+    r = client.post(
+        f"{API}/alertas/{uuid.uuid4()}/dar-de-baja", headers=h, json={"cantidad": 1}
+    )
+    assert r.status_code == 404

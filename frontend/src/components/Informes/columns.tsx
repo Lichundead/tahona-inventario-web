@@ -8,6 +8,9 @@ import { pesos } from "@/components/Productos/columns"
 export const valorFinal = (r: ResumenProducto) =>
   r.precio_unitario * r.stock_final
 
+// Lo botado en el periodo, también al precio de hoy
+export const valorMermas = (r: ResumenProducto) => r.precio_unitario * r.mermas
+
 const numero = (
   accessorKey: keyof ResumenProducto,
   header: string,
@@ -39,6 +42,7 @@ export const columns: ColumnDef<DataTableFeatures, ResumenProducto>[] = [
   numero("stock_inicial", "Stock inicial"),
   numero("entradas", "Entradas"),
   numero("salidas", "Salidas"),
+  numero("mermas", "De ellas, mermas"),
   numero("ajustes", "Ajustes"),
   numero("stock_final", "Stock final"),
   {

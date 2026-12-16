@@ -381,6 +381,22 @@ def test_ajuste_no_lleva_fecha_de_vencimiento(
     assert stock(client, h, p.id) == 0
 
 
+def test_solo_una_salida_normal_puede_ser_merma(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    h = superuser_token_headers
+    p = create_random_producto(db)
+    r = mover(client, h, p.id, "entrada", 5, motivo="merma")
+    assert r.status_code == 400
+    r = mover(client, h, p.id, "entrada", 5)
+    assert r.json()["motivo"] == "consumo"
+    r = mover(client, h, p.id, "salida", 1, es_ajuste=True, motivo="merma")
+    assert r.status_code == 400
+    r = mover(client, h, p.id, "salida", 1, motivo="merma")
+    assert r.status_code == 200
+    assert stock(client, h, p.id) == 4
+
+
 def test_editar_producto_con_campo_nulo_responde_422(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:

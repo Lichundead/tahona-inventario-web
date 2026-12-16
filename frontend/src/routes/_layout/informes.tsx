@@ -9,7 +9,7 @@ import { Suspense, useState } from "react"
 
 import { InformesService, TransaccionesService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
-import { columns, valorFinal } from "@/components/Informes/columns"
+import { columns, valorFinal, valorMermas } from "@/components/Informes/columns"
 import {
   exportarExcel,
   exportarPdf,
@@ -97,6 +97,8 @@ function Resumen({ periodo }: { periodo: string }) {
       ],
     })
   const valorCierre = resumen.data.reduce((s, r) => s + valorFinal(r), 0)
+  const valorBotado = resumen.data.reduce((s, r) => s + valorMermas(r), 0)
+  const conMerma = resumen.data.filter((p) => p.mermas).length
   const conMovimiento = resumen.data.filter(
     (p) => p.entradas || p.salidas || p.ajustes,
   ).length
@@ -130,9 +132,14 @@ function Resumen({ periodo }: { periodo: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Total etiqueta="Entradas" valor={entradas} detalle="movimientos" />
         <Total etiqueta="Salidas" valor={salidas} detalle="movimientos" />
+        <Total
+          etiqueta="Mermas"
+          valor={pesos.format(valorBotado)}
+          detalle={`${conMerma} ${conMerma === 1 ? "producto" : "productos"}, al precio de hoy`}
+        />
         <Total
           etiqueta="Productos con movimiento"
           valor={conMovimiento}
