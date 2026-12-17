@@ -59,6 +59,36 @@ test("Una salida bajo el mínimo abre la alerta y una entrada la cierra", async 
   await expect(alerta).toHaveCount(0)
 })
 
+test("Reponer muestra primero lo que más se consume", async ({
+  page,
+  request,
+}) => {
+  // A se consume más (8) pero B está más cerca de quedarse sin stock (3 de 5)
+  const { producto: a } = await createProducto(request, {
+    stock_minimo: 15,
+    entrada: 20,
+  })
+  const { producto: b } = await createProducto(request, {
+    stock_minimo: 5,
+    entrada: 10,
+  })
+  await registrar(page, "salida", a.nombre, 8)
+  await expect(page.getByText("se generó una alerta")).toBeVisible()
+  await registrar(page, "salida", b.nombre, 7)
+  await expect(page.getByText("se generó una alerta")).toBeVisible()
+
+  await abrirDashboard(page, "Reponer")
+  const filas = page
+    .getByRole("region", { name: "Qué reponer" })
+    .getByRole("row")
+  await expect(filas.filter({ hasText: a.nombre })).toContainText(
+    "8 unidad al mes",
+  )
+  const nombres = await filas.allInnerTexts()
+  const pos = (n: string) => nombres.findIndex((t) => t.includes(n))
+  expect(pos(a.nombre)).toBeLessThan(pos(b.nombre))
+})
+
 test("Crear un producto con mínimo abre su alerta en el dashboard", async ({
   page,
   request,

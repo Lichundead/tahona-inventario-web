@@ -8,6 +8,7 @@ import {
   type TipoTransaccion,
   TransaccionesService,
 } from "@/client"
+import { pesos } from "@/components/Productos/columns"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -46,6 +47,13 @@ const formSchema = z.object({
   // Mismo límite que TransaccionBase.nota en el backend (max_length=255)
   nota: z.string().max(255, { message: "Máximo 255 caracteres" }).optional(),
   es_ajuste: z.boolean(),
+  cambiar_precio: z.boolean(),
+  // Sin tocar, queda undefined y no se cambia el precio
+  precio_unitario: z
+    .number({ error: "Indica un valor en pesos, sin centavos" })
+    .int({ message: "Indica un valor en pesos, sin centavos" })
+    .min(0, { message: "No puede ser negativo" })
+    .optional(),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -56,6 +64,8 @@ const defaultValues: FormData = {
   fecha_vencimiento: "",
   nota: "",
   es_ajuste: false,
+  cambiar_precio: false,
+  precio_unitario: undefined,
 }
 
 interface TransaccionFormProps {
@@ -130,10 +140,31 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
   const valida = Number.isInteger(cantidad) && cantidad > 0
   const despues = tipo === "entrada" ? antes + cantidad : antes - cantidad
   const unidad = productoSeleccionado?.unidad ?? ""
+  // Solo la administración edita productos (PATCH /productos es de superusuario)
+  const puedeCambiarPrecio = tipo === "entrada" && !!user?.is_superuser
+
+  // Precio nuevo, si se marcó «Cambiar precio» y es distinto del actual
+  const precioNuevo = (data: FormData) => {
+    const actual = productos.get(data.producto_id)?.precio_unitario
+    return data.cambiar_precio &&
+      data.precio_unitario !== undefined &&
+      data.precio_unitario !== actual
+      ? data.precio_unitario
+      : undefined
+  }
 
   const mutation = useMutation({
-    mutationFn: (data: FormData) =>
-      TransaccionesService.createTransaccion({
+    // El precio va antes que la entrada: si la entrada falla y se reintenta, el
+    // precio se vuelve a poner igual; al revés, un reintento duplicaría la entrada
+    mutationFn: async (data: FormData) => {
+      const precio = precioNuevo(data)
+      if (precio !== undefined) {
+        await ProductosService.updateProducto({
+          path: { id: data.producto_id },
+          body: { precio_unitario: precio },
+        })
+      }
+      return TransaccionesService.createTransaccion({
         body: {
           tipo,
           producto_id: data.producto_id,
@@ -143,12 +174,18 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
           nota: data.nota?.trim() || undefined,
           es_ajuste: data.es_ajuste,
         },
-      }),
+      })
+    },
     onSuccess: (_, data) => {
+      const precio = precioNuevo(data)
       showSuccessToast(
         (tipo === "entrada"
           ? "Entrada registrada correctamente."
-          : "Salida registrada correctamente.") + avisoAlerta(data),
+          : "Salida registrada correctamente.") +
+          (precio !== undefined
+            ? ` Precio actualizado a ${pesos.format(precio)} c/u.`
+            : "") +
+          avisoAlerta(data),
       )
       form.reset(defaultValues)
     },
@@ -215,7 +252,8 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
   }
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+    // Formulario más estrecho hasta 2xl, para que el historial no parta los nombres
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
       <section
         aria-labelledby="titulo-registro"
         className="rounded-xl border bg-card p-6"
@@ -382,6 +420,76 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
               )}
             />
 
+            {puedeCambiarPrecio && productoSeleccionado && (
+              <div className="grid gap-3">
+                <FormField
+                  control={form.control}
+                  name="cambiar_precio"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-wrap items-center gap-x-3">
+                      <FormControl>
+                        <Checkbox
+                          checked={field.value}
+                          onCheckedChange={(marcado) => {
+                            field.onChange(marcado)
+                            // Al desmarcar se olvida lo escrito
+                            if (!marcado) {
+                              form.setValue("precio_unitario", undefined)
+                              form.clearErrors("precio_unitario")
+                            }
+                          }}
+                        />
+                      </FormControl>
+                      <FormLabel className="font-normal">
+                        Cambiar precio
+                      </FormLabel>
+                      <FormDescription className="w-full">
+                        Ahora:{" "}
+                        {productoSeleccionado.precio_unitario
+                          ? `${pesos.format(productoSeleccionado.precio_unitario)} c/u`
+                          : "sin precio"}
+                      </FormDescription>
+                    </FormItem>
+                  )}
+                />
+                {form.watch("cambiar_precio") && (
+                  <FormField
+                    control={form.control}
+                    name="precio_unitario"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Precio nuevo por {unidad}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            step={1}
+                            className="tabular-nums pointer-coarse:h-12"
+                            {...field}
+                            // Sin escribir nada muestra el precio actual del producto
+                            value={
+                              field.value ??
+                              productoSeleccionado.precio_unitario ??
+                              0
+                            }
+                            onChange={(e) =>
+                              field.onChange(e.target.valueAsNumber)
+                            }
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          En pesos, sin centavos. Cambia el precio del producto
+                          para todo el inventario.
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+              </div>
+            )}
+
             {user?.is_superuser && (
               <FormField
                 control={form.control}
@@ -492,7 +600,7 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
                           {fechaMovimiento(movimiento.fecha)}
                         </time>
                       </td>
-                      <td className="px-3 py-3 font-medium">
+                      <td className="min-w-48 px-3 py-3 font-medium">
                         <span className="flex items-center gap-2">
                           {producto?.nombre ?? "Producto no disponible"}
                           {movimiento.es_ajuste && (

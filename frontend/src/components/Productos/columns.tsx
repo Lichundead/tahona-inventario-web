@@ -1,10 +1,16 @@
 import { Link } from "@tanstack/react-router"
 import type { ColumnDef } from "@tanstack/react-table"
+import { ArrowDownToLine } from "lucide-react"
 
 import type { ProductoPublic } from "@/client"
 import type { DataTableFeatures } from "@/components/Common/DataTable"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { ProductoActionsMenu } from "./ProductoActionsMenu"
 
@@ -98,6 +104,8 @@ export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
   {
     accessorKey: "alerta_caducidad",
     header: "Caducidad",
+    // Dato de configuración (se ve al editar): hasta 2xl deja sitio a las acciones
+    meta: { className: "hidden 2xl:table-cell" },
     cell: ({ row }) => (
       <span className="text-muted-foreground">
         {row.original.alerta_caducidad ? "Avisa" : "—"}
@@ -109,12 +117,24 @@ export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
     header: () => <span className="sr-only">Acciones</span>,
     cell: ({ row }) => (
       <div className="flex items-center justify-end gap-1">
-        <Button asChild variant="ghost" size="sm">
-          <Link to="/entradas" search={{ producto: row.original.id }}>
+        {/* Hasta 2xl solo el icono, con el texto en un tooltip, para que la
+            tabla quepa en un portátil de 13" */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/entradas" search={{ producto: row.original.id }}>
+                <ArrowDownToLine aria-hidden />
+                <span className="sr-only 2xl:not-sr-only">
+                  Registrar entrada
+                </span>
+                <span className="sr-only"> de {row.original.nombre}</span>
+              </Link>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className="2xl:hidden">
             Registrar entrada
-            <span className="sr-only"> de {row.original.nombre}</span>
-          </Link>
-        </Button>
+          </TooltipContent>
+        </Tooltip>
         <ProductoActionsMenu producto={row.original} />
       </div>
     ),

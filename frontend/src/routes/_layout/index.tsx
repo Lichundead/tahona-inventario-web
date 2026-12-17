@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react"
 import { type ReactNode, Suspense, useRef, useState } from "react"
 
-import { AlertasService, TransaccionesService } from "@/client"
+import { AlertasService, InformesService, TransaccionesService } from "@/client"
 import { ListaLotes, Panel, TablaReponer } from "@/components/Dashboard/Alertas"
 import { hoy, limites } from "@/components/Informes/periodo"
 import { pesos, valor as valorProducto } from "@/components/Productos/columns"
@@ -93,13 +93,17 @@ function Cifra({ n, alerta = false }: { n: number; alerta?: boolean }) {
 
 function DashboardContent() {
   const { desde, hasta } = limites(hoy())
-  // Las cuatro peticiones salen a la vez: con useSuspenseQuery por separado,
+  // Medianoche local de hace 30 días, para ordenar «Reponer» por consumo
+  const hace30 = new Date(desde)
+  hace30.setDate(hace30.getDate() - 30)
+  // Las cinco peticiones salen a la vez: con useSuspenseQuery por separado,
   // cada una esperaba a que llegara la anterior
   const [
     { data: alertas },
     { data: productos },
     { data: categorias },
     { data: movimientos },
+    { data: resumen },
   ] = useSuspenseQueries({
     queries: [
       // GET /alertas devuelve las alertas activas, la más reciente primero. Al
@@ -125,6 +129,15 @@ function DashboardContent() {
             })
           ).data,
       },
+      {
+        queryKey: ["informes", "resumen", hace30.toISOString(), hasta],
+        queryFn: async () =>
+          (
+            await InformesService.readResumen({
+              query: { desde: hace30.toISOString(), hasta },
+            })
+          ).data,
+      },
     ],
   })
 
@@ -143,6 +156,10 @@ function DashboardContent() {
   // Productos y categorías por id, para mostrar nombres en alertas y movimientos
   const porId = new Map(productos.data.map((p) => [p.id, p]))
   const nombresCategoria = new Map(categorias.data.map((c) => [c.id, c.nombre]))
+  // Lo que salió por consumo: las salidas del resumen ya excluyen los ajustes
+  const consumo = new Map(
+    resumen.data.map((r) => [r.producto_id, r.salidas - r.mermas]),
+  )
 
   const deTipo = (tipo: "entrada" | "salida") => {
     const lista = movimientos.data.filter((t) => t.tipo === tipo)
@@ -272,6 +289,7 @@ function DashboardContent() {
                 alertas={stock}
                 productos={porId}
                 categorias={nombresCategoria}
+                consumo={consumo}
               />
             </TabsContent>
             <TabsContent value="por-vencer">
