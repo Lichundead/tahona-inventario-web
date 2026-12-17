@@ -119,7 +119,7 @@ function ProductosTableContent() {
           />
         </div>
         <Select value={categoria} onValueChange={setCategoria}>
-          <SelectTrigger aria-label="Categoría" className="w-44">
+          <SelectTrigger aria-label="Categoría" className="w-52">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

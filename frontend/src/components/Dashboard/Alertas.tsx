@@ -81,21 +81,33 @@ export function Panel({
   )
 }
 
-// Alertas de stock mínimo, la más urgente primero (menos stock respecto a su
+// Alertas de stock mínimo, primero lo que más se consume (unidades por consumo
+// en 30 días); a igual consumo, la más urgente (menos stock respecto a su
 // mínimo). No se descartan: se cierran solas cuando una entrada repone el stock
 export function TablaReponer({
   alertas,
   productos,
   categorias,
+  consumo,
 }: {
   alertas: AlertaPublic[]
   productos: Map<string, ProductoPublic>
   categorias: Map<string, string>
+  consumo: Map<string, number>
 }) {
   const filas = alertas
     .flatMap((a) => productos.get(a.producto_id) ?? [])
-    .map((p) => ({ p, stock: p.stock ?? 0, minimo: p.stock_minimo ?? 0 }))
-    .sort((a, b) => a.stock / (a.minimo || 1) - b.stock / (b.minimo || 1))
+    .map((p) => ({
+      p,
+      stock: p.stock ?? 0,
+      minimo: p.stock_minimo ?? 0,
+      usado: consumo.get(p.id) ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.usado - a.usado ||
+        a.stock / (a.minimo || 1) - b.stock / (b.minimo || 1),
+    )
 
   if (filas.length === 0) {
     return <Vacio>Todos los productos están sobre su stock mínimo.</Vacio>
@@ -103,7 +115,8 @@ export function TablaReponer({
   return (
     <>
       <p className="px-5 pb-3 text-sm text-muted-foreground">
-        El más urgente primero. Se cierran solas al registrar la entrada.
+        Primero lo que más se consume (últimos 30 días). Se cierran solas al
+        registrar la entrada.
       </p>
       {/* Región con foco para poder desplazar la tabla con el teclado si no cabe */}
       <section
@@ -118,7 +131,7 @@ export function TablaReponer({
               <th scope="col" className="px-5 py-2 font-medium">
                 Producto
               </th>
-              <th scope="col" className="w-1/3 px-3 py-2 font-medium">
+              <th scope="col" className="w-1/4 px-3 py-2 font-medium">
                 Stock / mínimo
               </th>
               <th scope="col" className="px-3 py-2 text-right font-medium">
@@ -130,12 +143,12 @@ export function TablaReponer({
             </tr>
           </thead>
           <tbody>
-            {filas.map(({ p, stock, minimo }) => (
+            {filas.map(({ p, stock, minimo, usado }) => (
               <tr key={p.id} className="border-b last:border-b-0">
                 <th scope="row" className="px-5 py-3 text-left font-medium">
                   {p.nombre}
                   <span className="block text-xs font-normal text-muted-foreground">
-                    {categorias.get(p.categoria_id)}
+                    {categorias.get(p.categoria_id)} · {usado} {p.unidad} al mes
                   </span>
                 </th>
                 <td className="px-3 py-3">

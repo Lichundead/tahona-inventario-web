@@ -29,10 +29,12 @@ function Layout() {
       <AppSidebar />
       {/* min-w-0: una tabla ancha hace scroll en su caja, no ensancha la página */}
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-4">
+        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4">
           <SidebarTrigger className="-ml-1 text-muted-foreground" />
         </header>
-        <main className="flex-1 p-6 md:p-8">
+        {/* En portátiles de 13" (unos 650 px de alto visibles) cada píxel vertical
+            cuenta: el margen grande queda para pantallas de 1536 px o más */}
+        <main className="flex-1 p-4 md:p-6 2xl:p-8">
           <div className="mx-auto max-w-7xl">
             <Outlet />
           </div>

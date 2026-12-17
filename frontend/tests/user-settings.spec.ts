@@ -45,8 +45,10 @@ test.describe("Edit user profile", () => {
     page,
   }) => {
     await page.getByRole("button", { name: "Editar" }).click()
-    await page.getByLabel("Correo electrónico").fill("")
-    await page.locator("body").click()
+    const correo = page.getByLabel("Correo electrónico")
+    await correo.fill("")
+    // blur y no un clic en body: el centro de la página puede caer en el campo
+    await correo.blur()
 
     await expect(page.getByText("Correo electrónico no válido")).toBeVisible()
   })

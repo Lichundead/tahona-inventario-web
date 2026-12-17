@@ -164,6 +164,26 @@ test("Registra un ajuste de entrada sin fecha de vencimiento", async ({
   await expect(await findRow(page, producto.nombre)).toContainText("Ajuste")
 })
 
+test("Cambia el precio al registrar una entrada", async ({ page, request }) => {
+  const { producto } = await createProducto(request, { precio_unitario: 1000 })
+
+  await page.goto("/entradas")
+  await elegirProducto(page, producto.nombre)
+  await expect(page.getByText("Ahora: $ 1.000 c/u")).toBeVisible()
+  await page.getByLabel("Cambiar precio").check()
+  // Llega con el precio actual para corregirlo, no vacío
+  await expect(page.getByLabel(/Precio nuevo/)).toHaveValue("1000")
+  await page.getByLabel(/Precio nuevo/).fill("1500")
+  await page.getByLabel("Cantidad").fill("3")
+  await page.getByRole("button", { name: "Registrar entrada" }).click()
+
+  await expect(page.getByText("Precio actualizado a $ 1.500 c/u")).toBeVisible()
+  await page.goto("/productos")
+  const row = await findRow(page, producto.nombre)
+  await expect(row).toContainText("$ 1.500 c/u")
+  await expect(row).toContainText("3 unidad")
+})
+
 test.describe("Usuario normal", () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
@@ -178,5 +198,18 @@ test.describe("Usuario normal", () => {
       await expect(page.getByLabel("Cantidad")).toBeVisible()
       await expect(page.getByLabel("Es ajuste")).toHaveCount(0)
     }
+  })
+
+  test("No ve la opción de cambiar precio", async ({ page, request }) => {
+    const { producto } = await createProducto(request)
+    const email = randomEmail()
+    const password = randomPassword()
+    await createUser({ email, password })
+    await logInUser(page, email, password)
+
+    await page.goto("/entradas")
+    await elegirProducto(page, producto.nombre)
+    await expect(page.getByText(/^Hay /)).toBeVisible()
+    await expect(page.getByLabel("Cambiar precio")).toHaveCount(0)
   })
 })
