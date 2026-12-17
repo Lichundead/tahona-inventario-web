@@ -1,7 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Pencil } from "lucide-react"
-import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
@@ -17,7 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
   Form,
   FormControl,
@@ -29,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
+import type { DialogoControlado } from "@/hooks/useDialogosDeMenu"
 import { handleError } from "@/utils"
 
 const formSchema = z
@@ -51,13 +49,16 @@ const formSchema = z
 
 type FormData = z.infer<typeof formSchema>
 
-interface EditUserProps {
+interface EditUserProps extends DialogoControlado {
   user: UserPublic
-  onSuccess: () => void
 }
 
-const EditUser = ({ user, onSuccess }: EditUserProps) => {
-  const [isOpen, setIsOpen] = useState(false)
+const EditUser = ({
+  user,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: EditUserProps) => {
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
 
@@ -68,6 +69,8 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
     defaultValues: {
       email: user.email,
       full_name: user.full_name ?? undefined,
+      password: "",
+      confirm_password: "",
       is_superuser: user.is_superuser,
       is_active: user.is_active,
     },
@@ -78,8 +81,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
       UsersService.updateUser({ path: { user_id: user.id }, body: data }),
     onSuccess: () => {
       showSuccessToast("Usuario actualizado")
-      setIsOpen(false)
-      onSuccess()
+      onOpenChange(false)
     },
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
@@ -97,15 +99,11 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DropdownMenuItem
-        onSelect={(e) => e.preventDefault()}
-        onClick={() => setIsOpen(true)}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
       >
-        <Pencil />
-        Editar usuario
-      </DropdownMenuItem>
-      <DialogContent className="sm:max-w-md">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)}>
             <DialogHeader>
@@ -147,6 +145,8 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                         placeholder="Nombre completo"
                         type="text"
                         {...field}
+                        // Sin nombre el valor es undefined: "" mantiene el input controlado
+                        value={field.value ?? ""}
                       />
                     </FormControl>
                     <FormMessage />
@@ -164,6 +164,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                       <Input
                         placeholder="Contraseña"
                         type="password"
+                        autoComplete="new-password"
                         {...field}
                       />
                     </FormControl>
@@ -182,6 +183,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                       <Input
                         placeholder="Contraseña"
                         type="password"
+                        autoComplete="new-password"
                         {...field}
                       />
                     </FormControl>

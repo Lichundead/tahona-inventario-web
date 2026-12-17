@@ -95,6 +95,7 @@ const ChangePassword = () => {
                 <FormControl>
                   <PasswordInput
                     data-testid="current-password-input"
+                    autoComplete="current-password"
                     placeholder="••••••••"
                     aria-invalid={fieldState.invalid}
                     {...field}
@@ -114,6 +115,7 @@ const ChangePassword = () => {
                 <FormControl>
                   <PasswordInput
                     data-testid="new-password-input"
+                    autoComplete="new-password"
                     placeholder="••••••••"
                     aria-invalid={fieldState.invalid}
                     {...field}
@@ -133,6 +135,7 @@ const ChangePassword = () => {
                 <FormControl>
                   <PasswordInput
                     data-testid="confirm-password-input"
+                    autoComplete="new-password"
                     placeholder="••••••••"
                     aria-invalid={fieldState.invalid}
                     {...field}

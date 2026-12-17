@@ -57,6 +57,9 @@ export function DataTable<TData extends RowData>({
     columns,
     // Keep the current page when rows are edited, deleted or refetched
     autoResetPageIndex: false,
+    // Por id y no por posición: si la lista se recarga y una fila cambia de
+    // sitio, conserva su menú, su diálogo abierto y el foco
+    getRowId: (fila, i) => (fila as { id?: string }).id ?? String(i),
   })
 
   return (

@@ -43,11 +43,13 @@ const UserInformation = () => {
     defaultValues: {
       full_name: currentUser?.full_name ?? undefined,
       email: currentUser?.email,
+      current_password: "",
     },
   })
 
   // Con el correo se recupera la cuenta: cambiarlo pide la contraseña actual
-  const cambiaCorreo = form.watch("email") !== currentUser?.email
+  const [nombre, correo] = form.watch(["full_name", "email"])
+  const cambiaCorreo = correo !== currentUser?.email
 
   const toggleEditMode = () => {
     setEditMode(!editMode)
@@ -105,54 +107,67 @@ const UserInformation = () => {
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-4"
         >
-          <FormField
-            control={form.control}
-            name="full_name"
-            render={({ field }) =>
-              editMode ? (
-                <FormItem>
-                  <FormLabel>Nombre completo</FormLabel>
-                  <FormControl>
-                    <Input type="text" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              ) : (
-                <FormItem>
-                  <FormLabel>Nombre completo</FormLabel>
-                  <p
-                    className={cn(
-                      "py-2 truncate max-w-sm",
-                      !field.value && "text-muted-foreground",
-                    )}
-                  >
-                    {field.value || "N/A"}
-                  </p>
-                </FormItem>
-              )
-            }
-          />
+          {editMode ? (
+            <>
+              <FormField
+                control={form.control}
+                name="full_name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Nombre completo</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="text"
+                        autoComplete="name"
+                        {...field}
+                        // Sin nombre el valor es undefined: "" mantiene el input controlado
+                        value={field.value ?? ""}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-          <FormField
-            control={form.control}
-            name="email"
-            render={({ field }) =>
-              editMode ? (
-                <FormItem>
-                  <FormLabel>Correo electrónico</FormLabel>
-                  <FormControl>
-                    <Input type="email" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              ) : (
-                <FormItem>
-                  <FormLabel>Correo electrónico</FormLabel>
-                  <p className="py-2 truncate max-w-sm">{field.value}</p>
-                </FormItem>
-              )
-            }
-          />
+              <FormField
+                control={form.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Correo electrónico</FormLabel>
+                    <FormControl>
+                      <Input type="email" autoComplete="email" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </>
+          ) : (
+            // Sin campos que editar no hay <label>: un <label for> sin control
+            // asociado es un error de accesibilidad
+            <dl className="flex flex-col gap-4">
+              <div className="grid gap-2">
+                <dt className="text-sm leading-none font-medium">
+                  Nombre completo
+                </dt>
+                <dd
+                  className={cn(
+                    "py-2 truncate max-w-sm",
+                    !nombre && "text-muted-foreground",
+                  )}
+                >
+                  {nombre || "Sin nombre"}
+                </dd>
+              </div>
+              <div className="grid gap-2">
+                <dt className="text-sm leading-none font-medium">
+                  Correo electrónico
+                </dt>
+                <dd className="py-2 truncate max-w-sm">{correo}</dd>
+              </div>
+            </dl>
+          )}
 
           {editMode && cambiaCorreo && (
             <FormField

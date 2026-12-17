@@ -155,6 +155,7 @@ const AddUser = () => {
                       <Input
                         placeholder="Contraseña"
                         type="password"
+                        autoComplete="new-password"
                         {...field}
                         required
                       />
@@ -177,6 +178,7 @@ const AddUser = () => {
                       <Input
                         placeholder="Contraseña"
                         type="password"
+                        autoComplete="new-password"
                         {...field}
                         required
                       />
