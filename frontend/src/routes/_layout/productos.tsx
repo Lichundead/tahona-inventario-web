@@ -49,6 +49,8 @@ export const Route = createFileRoute("/_layout/productos")({
 
 const TODAS = "todas"
 
+type Vista = "todos" | "bajo" | "eliminados"
+
 // useSuspenseQueries suspende el componente hasta tener los datos; mientras
 // tanto se ve el esqueleto del <Suspense> de Productos. Las dos peticiones salen
 // a la vez, no una tras otra
@@ -61,7 +63,10 @@ function ProductosTableContent() {
   const { estado } = Route.useSearch()
   const [texto, setTexto] = useState("")
   const [categoria, setCategoria] = useState(TODAS)
-  const [soloBajo, setSoloBajo] = useState(estado === "bajo")
+  const [eleccion, setVista] = useState<Vista>(
+    estado === "bajo" ? "bajo" : "todos",
+  )
+  const { user } = useAuth()
 
   if (productos.data.length === 0) {
     return (
@@ -73,15 +78,21 @@ function ProductosTableContent() {
 
   // La API devuelve categoria_id; la tabla muestra el nombre de la categoría
   const nombres = new Map(categorias.data.map((c) => [c.id, c.nombre]))
-  const todos: ProductoTableData[] = productos.data.map((p) => ({
+  const conCategoria: ProductoTableData[] = productos.data.map((p) => ({
     ...p,
     categoria: nombres.get(p.categoria_id) ?? "",
   }))
+  // La API devuelve también los eliminados; el catálogo son los activos
+  const todos = conCategoria.filter((p) => !p.eliminado_en)
+  const eliminados = conCategoria.filter((p) => p.eliminado_en)
+  // Al restaurar el último eliminado su filtro desaparece: vuelve a Todos
+  const vista =
+    eleccion === "eliminados" && eliminados.length === 0 ? "todos" : eleccion
   const bajos = todos.filter(stockBajo).length
   const buscado = texto.trim().toLocaleLowerCase("es")
-  const filas = todos.filter(
+  const filas = (vista === "eliminados" ? eliminados : todos).filter(
     (p) =>
-      (!soloBajo || stockBajo(p)) &&
+      (vista !== "bajo" || stockBajo(p)) &&
       (categoria === TODAS || p.categoria_id === categoria) &&
       p.nombre.toLocaleLowerCase("es").includes(buscado),
   )
@@ -89,13 +100,18 @@ function ProductosTableContent() {
   const total = filas.reduce((suma, p) => suma + valor(p), 0)
   const sinPrecio = filas.filter((p) => !p.precio_unitario).length
 
-  const filtros = [
-    { activo: !soloBajo, etiqueta: "Todos", elegir: () => setSoloBajo(false) },
-    {
-      activo: soloBajo,
-      etiqueta: `Stock bajo (${bajos})`,
-      elegir: () => setSoloBajo(true),
-    },
+  const filtros: { valor: Vista; etiqueta: string }[] = [
+    { valor: "todos", etiqueta: "Todos" },
+    { valor: "bajo", etiqueta: `Stock bajo (${bajos})` },
+    // Solo la administración puede restaurarlos, y solo si hay alguno
+    ...(user?.is_superuser && eliminados.length > 0
+      ? [
+          {
+            valor: "eliminados" as const,
+            etiqueta: `Eliminados (${eliminados.length})`,
+          },
+        ]
+      : []),
   ]
 
   return (
@@ -135,13 +151,13 @@ function ProductosTableContent() {
           <legend className="sr-only">Filtrar por estado</legend>
           {filtros.map((f) => (
             <button
-              key={f.etiqueta}
+              key={f.valor}
               type="button"
-              aria-pressed={f.activo}
-              onClick={f.elegir}
+              aria-pressed={vista === f.valor}
+              onClick={() => setVista(f.valor)}
               className={cn(
                 "h-8 rounded-md px-3 text-sm transition-colors",
-                f.activo
+                vista === f.valor
                   ? "bg-card font-medium shadow-xs"
                   : "text-muted-foreground hover:text-foreground",
               )}

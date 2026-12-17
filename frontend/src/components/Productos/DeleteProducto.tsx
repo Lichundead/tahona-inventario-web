@@ -31,16 +31,19 @@ const DeleteProducto = ({ producto, onSuccess }: DeleteProductoProps) => {
   const mutation = useMutation({
     mutationFn: () =>
       ProductosService.deleteProducto({ path: { id: producto.id } }),
-    onSuccess: () => {
-      showSuccessToast("Producto eliminado")
+    // El mensaje dice si se borró o se ocultó, y si hubo ajuste de stock
+    onSuccess: ({ data }) => {
+      showSuccessToast(data.message)
       setIsOpen(false)
       onSuccess()
     },
-    // RN-07: un producto con movimientos responde 409, y el mensaje emergente
-    // muestra el motivo que envía el backend
     onError: handleError.bind(showErrorToast),
+    // El ajuste de stock y el cierre de alertas cambian también estas pantallas
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["productos"] })
+      queryClient.invalidateQueries({ queryKey: ["transacciones"] })
+      queryClient.invalidateQueries({ queryKey: ["alertas"] })
+      queryClient.invalidateQueries({ queryKey: ["informes"] })
     },
   })
 
@@ -58,10 +61,22 @@ const DeleteProducto = ({ producto, onSuccess }: DeleteProductoProps) => {
         <DialogHeader>
           <DialogTitle>Eliminar {producto.nombre}</DialogTitle>
           <DialogDescription>
-            Solo se puede eliminar un producto sin entradas ni salidas
-            registradas. Esta acción no se puede deshacer.
+            Sale del catálogo y ya no admite movimientos. Si tiene movimientos,
+            su historial se conserva en Informes y puedes restaurarlo desde el
+            filtro Eliminados.
           </DialogDescription>
         </DialogHeader>
+        {/* RN-06: el stock no desaparece sin un movimiento que lo explique */}
+        {(producto.stock ?? 0) > 0 && (
+          <p className="mt-4 rounded-lg bg-secondary px-4 py-3 text-sm">
+            Quedan{" "}
+            <strong className="font-semibold tabular-nums">
+              {producto.stock} {producto.unidad}
+            </strong>
+            . Se registrará un ajuste de salida por esa cantidad para dejarlo en
+            0.
+          </p>
+        )}
         <DialogFooter className="mt-4">
           <DialogClose asChild>
             <Button variant="outline" disabled={mutation.isPending}>

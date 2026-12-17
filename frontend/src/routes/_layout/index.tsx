@@ -170,8 +170,11 @@ function DashboardContent() {
   }
   const entradas = deTipo("entrada")
   const salidas = deTipo("salida")
-  const inventario = productos.data.reduce((s, p) => s + valorProducto(p), 0)
-  const sinPrecio = productos.data.filter((p) => !p.precio_unitario).length
+  // porId incluye los eliminados, para nombrar sus movimientos; las cifras del
+  // catálogo, no
+  const activos = productos.data.filter((p) => !p.eliminado_en)
+  const inventario = activos.reduce((s, p) => s + valorProducto(p), 0)
+  const sinPrecio = activos.filter((p) => !p.precio_unitario).length
 
   // Se abre en lo más urgente que tenga algo
   const [pestana, setPestana] = useState<Pestana>(

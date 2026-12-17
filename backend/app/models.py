@@ -138,11 +138,16 @@ class ProductoUpdate(SQLModel):
 class Producto(ProductoBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
+    # Un producto con movimientos no se borra (RN-07): se marca como eliminado.
+    # Sale del catálogo y no admite movimientos, pero su historial sigue en
+    # informes. Con None está activo
+    eliminado_en: datetime | None = None
 
 
 class ProductoPublic(ProductoBase):
     id: uuid.UUID
     created_at: datetime | None = None
+    eliminado_en: datetime | None = None
     # No es una columna: la ruta lo calcula y lo añade a la respuesta
     stock: int = 0
 

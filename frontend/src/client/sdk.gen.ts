@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { alertasCerrarAlertaData, alertasCerrarAlertaErrors, alertasCerrarAlertaResponses, alertasDarDeBajaData, alertasDarDeBajaErrors, alertasDarDeBajaResponses, alertasReadAlertasData, alertasReadAlertasErrors, alertasReadAlertasResponses, categoriasCreateCategoriaData, categoriasCreateCategoriaErrors, categoriasCreateCategoriaResponses, categoriasDeleteCategoriaData, categoriasDeleteCategoriaErrors, categoriasDeleteCategoriaResponses, categoriasReadCategoriasData, categoriasReadCategoriasErrors, categoriasReadCategoriasResponses, categoriasUpdateCategoriaData, categoriasUpdateCategoriaErrors, categoriasUpdateCategoriaResponses, informesReadResumenData, informesReadResumenErrors, informesReadResumenResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productosCargarPlantillaData, productosCargarPlantillaErrors, productosCargarPlantillaResponses, productosCreateProductoData, productosCreateProductoErrors, productosCreateProductoResponses, productosDeleteProductoData, productosDeleteProductoErrors, productosDeleteProductoResponses, productosReadProductoData, productosReadProductoErrors, productosReadProductoResponses, productosReadProductosData, productosReadProductosErrors, productosReadProductosResponses, productosUpdateProductoData, productosUpdateProductoErrors, productosUpdateProductoResponses, transaccionesCreateTransaccionData, transaccionesCreateTransaccionErrors, transaccionesCreateTransaccionResponses, transaccionesReadTransaccionesData, transaccionesReadTransaccionesErrors, transaccionesReadTransaccionesResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { alertasCerrarAlertaData, alertasCerrarAlertaErrors, alertasCerrarAlertaResponses, alertasDarDeBajaData, alertasDarDeBajaErrors, alertasDarDeBajaResponses, alertasReadAlertasData, alertasReadAlertasErrors, alertasReadAlertasResponses, categoriasCreateCategoriaData, categoriasCreateCategoriaErrors, categoriasCreateCategoriaResponses, categoriasDeleteCategoriaData, categoriasDeleteCategoriaErrors, categoriasDeleteCategoriaResponses, categoriasReadCategoriasData, categoriasReadCategoriasErrors, categoriasReadCategoriasResponses, categoriasUpdateCategoriaData, categoriasUpdateCategoriaErrors, categoriasUpdateCategoriaResponses, informesReadResumenData, informesReadResumenErrors, informesReadResumenResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productosCargarPlantillaData, productosCargarPlantillaErrors, productosCargarPlantillaResponses, productosCreateProductoData, productosCreateProductoErrors, productosCreateProductoResponses, productosDeleteProductoData, productosDeleteProductoErrors, productosDeleteProductoResponses, productosReadProductoData, productosReadProductoErrors, productosReadProductoResponses, productosReadProductosData, productosReadProductosErrors, productosReadProductosResponses, productosRestaurarProductoData, productosRestaurarProductoErrors, productosRestaurarProductoResponses, productosUpdateProductoData, productosUpdateProductoErrors, productosUpdateProductoResponses, transaccionesCreateTransaccionData, transaccionesCreateTransaccionErrors, transaccionesCreateTransaccionResponses, transaccionesReadTransaccionesData, transaccionesReadTransaccionesErrors, transaccionesReadTransaccionesResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -309,7 +309,9 @@ export class ProductosService {
     /**
      * Read Productos
      *
-     * Lista los productos con su stock actual.
+     * Lista los productos con su stock actual, también los eliminados (con
+     * eliminado_en), porque los historiales muestran sus nombres. Quien muestra el
+     * catálogo los filtra.
      */
     public static readProductos<ThrowOnError extends boolean = true>(options?: Options<productosReadProductosData, ThrowOnError>): RequestResult<productosReadProductosResponses, productosReadProductosErrors, ThrowOnError> {
         return (options?.client ?? client).get<productosReadProductosResponses, productosReadProductosErrors, ThrowOnError>({
@@ -362,7 +364,10 @@ export class ProductosService {
     /**
      * Delete Producto
      *
-     * Borra un producto. RN-07: responde 409 si ya tiene transacciones.
+     * Elimina un producto. Sin movimientos se borra. Con movimientos (RN-07: no se
+     * pueden borrar, RN-06) se marca como eliminado y, si le queda stock, se
+     * registra un ajuste de salida que lo deja en 0, para que el inventario cuadre.
+     * Su historial y los informes no cambian. Se deshace con /restaurar.
      */
     public static deleteProducto<ThrowOnError extends boolean = true>(options: Options<productosDeleteProductoData, ThrowOnError>): RequestResult<productosDeleteProductoResponses, productosDeleteProductoErrors, ThrowOnError> {
         return (options.client ?? client).delete<productosDeleteProductoResponses, productosDeleteProductoErrors, ThrowOnError>({
@@ -402,6 +407,22 @@ export class ProductosService {
                 'Content-Type': 'application/json',
                 ...options.headers
             }
+        });
+    }
+    
+    /**
+     * Restaurar Producto
+     *
+     * Vuelve a poner en el catálogo un producto eliminado. Vuelve con stock 0 (el
+     * ajuste al eliminarlo se queda en el historial), así que puede abrir su
+     * alerta de stock mínimo.
+     */
+    public static restaurarProducto<ThrowOnError extends boolean = true>(options: Options<productosRestaurarProductoData, ThrowOnError>): RequestResult<productosRestaurarProductoResponses, productosRestaurarProductoErrors, ThrowOnError> {
+        return (options.client ?? client).post<productosRestaurarProductoResponses, productosRestaurarProductoErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/productos/{id}/restaurar',
+            ...options
         });
     }
 }

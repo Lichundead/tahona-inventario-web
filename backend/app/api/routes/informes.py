@@ -2,7 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime
-from sqlmodel import case, col, func, select
+from sqlmodel import case, col, func, or_, select
 
 from app import crud
 from app.api.deps import SessionDep, get_current_user
@@ -76,6 +76,13 @@ def read_resumen(
             func.coalesce(movimientos.c.ajustes, 0),
         )
         .outerjoin(movimientos, col(Producto.id) == movimientos.c.producto_id)
+        # Un producto eliminado sale en los periodos en que existía, no después
+        .where(
+            or_(
+                col(Producto.eliminado_en).is_(None),
+                col(Producto.eliminado_en) >= desde,
+            )
+        )
         .order_by(col(Producto.nombre))
     )
     data = [
