@@ -26,6 +26,13 @@ export const Route = createFileRoute("/_layout")({
 function Layout() {
   return (
     <SidebarProvider>
+      {/* Con teclado, salta los enlaces del menú lateral en cada página */}
+      <a
+        href="#contenido"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow-md"
+      >
+        Saltar al contenido
+      </a>
       <AppSidebar />
       {/* min-w-0: una tabla ancha hace scroll en su caja, no ensancha la página */}
       <SidebarInset className="min-w-0">
@@ -34,7 +41,11 @@ function Layout() {
         </header>
         {/* En portátiles de 13" (unos 650 px de alto visibles) cada píxel vertical
             cuenta: el margen grande queda para pantallas de 1536 px o más */}
-        <main className="flex-1 p-4 md:p-6 2xl:p-8">
+        <main
+          id="contenido"
+          tabIndex={-1}
+          className="flex-1 p-4 outline-none md:p-6 2xl:p-8"
+        >
           <div className="mx-auto max-w-7xl">
             <Outlet />
           </div>

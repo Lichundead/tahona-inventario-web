@@ -115,6 +115,40 @@ test.describe("Gestión de productos (superusuario)", () => {
     await expect(page.getByLabel("Precio unitario")).toHaveValue("3000")
   })
 
+  // El diálogo va fuera del menú: se monta de nuevo en cada apertura y, al
+  // cerrarse, devuelve el foco al botón sin que Chrome bloquee el aria-hidden
+  test("Reabre el diálogo con los datos guardados y devuelve el foco", async ({
+    page,
+    request,
+  }) => {
+    const { producto } = await createProducto(request, {
+      precio_unitario: 2500,
+    })
+    const avisos: string[] = []
+    page.on("console", (m) => {
+      if (m.text().includes("aria-hidden")) avisos.push(m.text())
+    })
+    const acciones = page.getByRole("button", {
+      name: `Acciones de ${producto.nombre}`,
+    })
+
+    await page.goto("/productos")
+    await findRow(page, producto.nombre)
+    await acciones.click()
+    await page.getByRole("menuitem", { name: "Editar" }).click()
+    await page.getByLabel("Precio unitario").fill("3000")
+    await page.getByRole("button", { name: "Guardar" }).click()
+    await expect(page.getByText("Producto actualizado")).toBeVisible()
+    await expect(acciones).toBeFocused()
+
+    await acciones.click()
+    await page.getByRole("menuitem", { name: "Editar" }).click()
+    await expect(page.getByLabel("Precio unitario")).toHaveValue("3000")
+    await page.getByRole("button", { name: "Cancelar" }).click()
+    await expect(acciones).toBeFocused()
+    expect(avisos).toEqual([])
+  })
+
   test("Edita el stock mínimo de un producto", async ({ page, request }) => {
     const { producto } = await createProducto(request, { stock_minimo: 5 })
 

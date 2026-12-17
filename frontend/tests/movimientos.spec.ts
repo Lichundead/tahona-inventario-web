@@ -50,6 +50,22 @@ test("Busca el producto por su categoría y lo elige con el teclado", async ({
   )
 })
 
+// En Chrome la rueda cambia el valor de un campo numérico con foco
+test("La rueda del ratón no cambia la cantidad", async ({ page, request }) => {
+  const { producto } = await createProducto(request, { entrada: 2 })
+
+  await page.goto("/entradas")
+  await elegirProducto(page, producto.nombre)
+  const cantidad = page.getByLabel("Cantidad")
+  await cantidad.fill("5")
+  await cantidad.hover()
+  await page.mouse.wheel(0, -100)
+  await page.mouse.wheel(0, 100)
+  await page.mouse.wheel(0, 100)
+
+  await expect(cantidad).toHaveValue("5")
+})
+
 test("Registra una entrada y actualiza el stock", async ({ page, request }) => {
   const { producto } = await createProducto(request, { entrada: 2 })
 

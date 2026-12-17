@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import useCustomToast from "@/hooks/useCustomToast"
+import type { DialogoControlado } from "@/hooks/useDialogosDeMenu"
 import { handleError } from "@/utils"
 
 // La comparte el diálogo de categorías: una categoría nueva aparece enseguida en
@@ -67,15 +68,24 @@ const formSchema = z.object({
 
 type FormData = z.infer<typeof formSchema>
 
-interface ProductoFormProps {
+// Con trigger abre su propio diálogo (Añadir producto); sin él lo abre quien lo
+// usa, p. ej. el menú de acciones de cada producto
+interface ProductoFormProps extends Partial<DialogoControlado> {
   // Sin producto, el diálogo crea uno nuevo; con producto, edita ese
   producto?: ProductoPublic
-  trigger: ReactNode
-  onSuccess?: () => void
+  trigger?: ReactNode
 }
 
-const ProductoForm = ({ producto, trigger, onSuccess }: ProductoFormProps) => {
-  const [isOpen, setIsOpen] = useState(false)
+const ProductoForm = ({
+  producto,
+  trigger,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: ProductoFormProps) => {
+  const [abiertoPropio, setAbiertoPropio] = useState(false)
+  const isOpen = open ?? abiertoPropio
+  const setIsOpen = onOpenChange ?? setAbiertoPropio
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const { data: categorias } = useQuery(categoriasQueryOptions)
@@ -102,7 +112,6 @@ const ProductoForm = ({ producto, trigger, onSuccess }: ProductoFormProps) => {
       showSuccessToast(producto ? "Producto actualizado" : "Producto creado")
       if (!producto) form.reset()
       setIsOpen(false)
-      onSuccess?.()
     },
     onError: handleError.bind(showErrorToast),
     onSettled: () => {
@@ -112,8 +121,11 @@ const ProductoForm = ({ producto, trigger, onSuccess }: ProductoFormProps) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+      <DialogContent
+        className="sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {producto ? "Editar producto" : "Añadir producto"}
@@ -198,6 +210,7 @@ const ProductoForm = ({ producto, trigger, onSuccess }: ProductoFormProps) => {
                       <FormControl>
                         <Input
                           type="number"
+                          inputMode="numeric"
                           min={0}
                           step={1}
                           {...field}
@@ -221,6 +234,7 @@ const ProductoForm = ({ producto, trigger, onSuccess }: ProductoFormProps) => {
                     <FormControl>
                       <Input
                         type="number"
+                        inputMode="numeric"
                         min={0}
                         step={1}
                         {...field}

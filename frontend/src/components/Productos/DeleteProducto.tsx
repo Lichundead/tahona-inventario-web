@@ -1,6 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Trash2 } from "lucide-react"
-import { useState } from "react"
 
 import { type ProductoPublic, ProductosService } from "@/client"
 import { Button } from "@/components/ui/button"
@@ -13,18 +11,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
+import type { DialogoControlado } from "@/hooks/useDialogosDeMenu"
 import { handleError } from "@/utils"
 
-interface DeleteProductoProps {
+interface DeleteProductoProps extends DialogoControlado {
   producto: ProductoPublic
-  onSuccess: () => void
 }
 
-const DeleteProducto = ({ producto, onSuccess }: DeleteProductoProps) => {
-  const [isOpen, setIsOpen] = useState(false)
+const DeleteProducto = ({
+  producto,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: DeleteProductoProps) => {
   const queryClient = useQueryClient()
   const { showSuccessToast, showErrorToast } = useCustomToast()
 
@@ -34,8 +35,7 @@ const DeleteProducto = ({ producto, onSuccess }: DeleteProductoProps) => {
     // El mensaje dice si se borró o se ocultó, y si hubo ajuste de stock
     onSuccess: ({ data }) => {
       showSuccessToast(data.message)
-      setIsOpen(false)
-      onSuccess()
+      onOpenChange(false)
     },
     onError: handleError.bind(showErrorToast),
     // El ajuste de stock y el cierre de alertas cambian también estas pantallas
@@ -48,16 +48,11 @@ const DeleteProducto = ({ producto, onSuccess }: DeleteProductoProps) => {
   })
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DropdownMenuItem
-        variant="destructive"
-        onSelect={(e) => e.preventDefault()}
-        onClick={() => setIsOpen(true)}
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="sm:max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
       >
-        <Trash2 />
-        Eliminar
-      </DropdownMenuItem>
-      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Eliminar {producto.nombre}</DialogTitle>
           <DialogDescription>
