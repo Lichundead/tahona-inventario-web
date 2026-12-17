@@ -118,7 +118,10 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
     defaultValues: { ...defaultValues, producto_id: productoInicial ?? "" },
   })
 
+  // Todos, también los eliminados, para poner nombre a su historial
   const productos = new Map(productosResponse?.data.map((p) => [p.id, p]))
+  // Un eliminado no admite movimientos: no se ofrece para elegir
+  const activos = productosResponse?.data.filter((p) => !p.eliminado_en) ?? []
   const productoSeleccionado = productos.get(form.watch("producto_id"))
   // CU-10: un ajuste corrige un conteo, no es un lote nuevo, así que no lleva
   // fecha de vencimiento
@@ -130,7 +133,7 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
   // Los cinco productos movidos más recientemente, para elegirlos con un clic
   const recientes = [
     ...new Set(historial?.data.map((t) => t.producto_id)),
-  ].flatMap((id) => productos.get(id) ?? [])
+  ].flatMap((id) => activos.find((p) => p.id === id) ?? [])
   recientes.length = Math.min(recientes.length, 5)
 
   // Vista previa del stock que queda tras registrar
@@ -313,7 +316,7 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
                   </FormLabel>
                   <FormControl>
                     <ProductoBuscador
-                      productos={productosResponse?.data ?? []}
+                      productos={activos}
                       value={field.value}
                       onChange={field.onChange}
                       disabled={loadingProductos}

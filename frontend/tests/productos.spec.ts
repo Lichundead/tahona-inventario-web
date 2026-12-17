@@ -148,25 +148,42 @@ test.describe("Gestión de productos (superusuario)", () => {
     await expect(await findRow(page, producto.nombre)).toHaveCount(0)
   })
 
-  test("No elimina un producto con movimientos (RN-07)", async ({
+  test("Elimina un producto con movimientos y lo restaura", async ({
     page,
     request,
   }) => {
-    const { producto } = await createProducto(request, { entrada: 1 })
+    const { producto } = await createProducto(request, { entrada: 4 })
 
     await page.goto("/productos")
-    const row = await findRow(page, producto.nombre)
-    await row
+    await (await findRow(page, producto.nombre))
       .getByRole("button", { name: `Acciones de ${producto.nombre}` })
       .click()
     await page.getByRole("menuitem", { name: "Eliminar" }).click()
+    // El stock que queda sale con un ajuste, no desaparece sin más
+    await expect(page.getByText("Quedan 4 unidad")).toBeVisible()
     await page.getByRole("button", { name: "Eliminar" }).click()
-
     await expect(
-      page.getByText("el registro tiene datos asociados"),
+      page.getByText("Se registró un ajuste de salida de 4 unidad"),
     ).toBeVisible()
-    await page.reload()
-    await expect(await findRow(page, producto.nombre)).toHaveCount(1)
+    await expect(page.getByRole("row", { name: producto.nombre })).toHaveCount(
+      0,
+    )
+
+    // No se ofrece para registrar movimientos
+    await page.goto("/entradas")
+    await page.getByRole("combobox", { name: "Producto" }).fill(producto.nombre)
+    await expect(
+      page.getByRole("option", { name: producto.nombre }),
+    ).toHaveCount(0)
+
+    await page.goto("/productos")
+    await page.getByRole("button", { name: /^Eliminados/ }).click()
+    await (await findRow(page, producto.nombre))
+      .getByRole("button", { name: `Restaurar ${producto.nombre}` })
+      .click()
+    await expect(page.getByText("vuelve al catálogo con stock 0")).toBeVisible()
+    await page.getByRole("button", { name: "Todos" }).click()
+    await expect(await findRow(page, producto.nombre)).toContainText("0 unidad")
   })
 })
 

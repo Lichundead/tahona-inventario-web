@@ -85,6 +85,11 @@ def create_transaccion(
     producto = session.get(Producto, transaccion_in.producto_id)
     if not producto:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
+    if producto.eliminado_en:
+        raise HTTPException(
+            status_code=400,
+            detail="El producto está eliminado. Restáuralo para registrar movimientos",
+        )
     # CU-10: solo el superusuario registra ajustes. Se comprueba aquí y no con una
     # dependencia porque depende de un campo del cuerpo de la petición
     if transaccion_in.es_ajuste and not current_user.is_superuser:

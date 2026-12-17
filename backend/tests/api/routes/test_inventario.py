@@ -284,20 +284,75 @@ def test_no_se_elimina_categoria_con_productos(
     assert str(p.categoria_id) in [c["id"] for c in r.json()["data"]]
 
 
-def test_no_se_elimina_producto_con_movimientos(
+def test_eliminar_producto_con_movimientos_lo_oculta_y_ajusta_el_stock(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:
-    # RN-07
-    p = create_random_producto(db)
-    mover(client, superuser_token_headers, p.id, "entrada", 1)
-    r = client.delete(f"{API}/productos/{p.id}", headers=superuser_token_headers)
-    assert r.status_code == 409
-    assert r.json()["detail"] == (
-        "No se puede completar: el registro tiene datos asociados"
-    )
-    vacio = create_random_producto(db)
-    r = client.delete(f"{API}/productos/{vacio.id}", headers=superuser_token_headers)
+    # RN-07: con movimientos no se borra; se marca como eliminado
+    h = superuser_token_headers
+    p = create_random_producto(db, stock_minimo=5, alerta_caducidad=True)
+    vence = (date.today() + timedelta(days=1)).isoformat()
+    mover(client, h, p.id, "entrada", 3, fecha_vencimiento=vence)
+    assert len(alertas(client, h, p.id, "activa")) == 2  # stock y caducidad
+
+    r = client.delete(f"{API}/productos/{p.id}", headers=h)
     assert r.status_code == 200
+    assert "ajuste de salida de 3 bulto" in r.json()["message"]
+    producto = client.get(f"{API}/productos/{p.id}", headers=h).json()
+    assert producto["eliminado_en"] is not None
+    assert producto["stock"] == 0
+    # El historial se conserva, con el ajuste que lo dejó en 0
+    r = client.get(
+        f"{API}/transacciones/", headers=h, params={"producto_id": str(p.id)}
+    )
+    movs = r.json()["data"]
+    assert [(m["tipo"], m["cantidad"], m["es_ajuste"]) for m in movs] == [
+        ("salida", 3, True),
+        ("entrada", 3, False),
+    ]
+    # El ajuste a 0 no abre la alerta de stock mínimo y cierra las que había
+    assert alertas(client, h, p.id, "activa") == []
+    r = mover(client, h, p.id, "entrada", 1, fecha_vencimiento=vence)
+    assert r.status_code == 400
+    assert client.delete(f"{API}/productos/{p.id}", headers=h).status_code == 400
+
+    # Sin movimientos se borra del todo
+    vacio = create_random_producto(db)
+    r = client.delete(f"{API}/productos/{vacio.id}", headers=h)
+    assert r.status_code == 200
+    assert client.get(f"{API}/productos/{vacio.id}", headers=h).status_code == 404
+
+
+def test_restaurar_producto_eliminado(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    h = superuser_token_headers
+    p = create_random_producto(db, stock_minimo=2)
+    mover(client, h, p.id, "entrada", 4)
+    client.delete(f"{API}/productos/{p.id}", headers=h)
+
+    # Su nombre sigue ocupado: el error dice cómo recuperarlo
+    data = {"nombre": p.nombre, "categoria_id": str(p.categoria_id)}
+    r = client.post(f"{API}/productos/", headers=h, json=data)
+    assert r.status_code == 409
+    assert "Restáuralo" in r.json()["detail"]
+
+    r = client.post(f"{API}/productos/{p.id}/restaurar", headers=h)
+    assert r.status_code == 200
+    assert r.json()["eliminado_en"] is None
+    assert r.json()["stock"] == 0
+    # Vuelve con stock 0 bajo su mínimo, así que abre su alerta
+    assert len(alertas(client, h, p.id, "activa")) == 1
+    assert mover(client, h, p.id, "entrada", 1).status_code == 200
+
+
+def test_solo_superusuario_restaura(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    p = create_random_producto(db)
+    r = client.post(
+        f"{API}/productos/{p.id}/restaurar", headers=normal_user_token_headers
+    )
+    assert r.status_code == 403
 
 
 def test_sin_token_no_hay_acceso(client: TestClient) -> None:

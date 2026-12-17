@@ -24,6 +24,9 @@ from app.models import (
     ProductoPublic,
     ProductosPublic,
     ProductoUpdate,
+    TipoTransaccion,
+    Transaccion,
+    get_datetime_utc,
 )
 
 # Todas las rutas exigen sesión iniciada. Crear, editar y borrar exigen además
@@ -55,7 +58,9 @@ def _check_categoria(session: Session, categoria_id: uuid.UUID | None) -> None:
 @router.get("/", response_model=ProductosPublic)
 def read_productos(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> Any:
     """
-    Lista los productos con su stock actual.
+    Lista los productos con su stock actual, también los eliminados (con
+    eliminado_en), porque los historiales muestran sus nombres. Quien muestra el
+    catálogo los filtra.
     """
     count = session.exec(select(func.count()).select_from(Producto)).one()
     # Una sola consulta: los productos unidos a la subconsulta de stock. Con
@@ -123,6 +128,20 @@ def create_producto(*, session: SessionDep, producto_in: ProductoCreate) -> Any:
     Crea un producto.
     """
     _check_categoria(session, producto_in.categoria_id)
+    # El nombre es único también frente a los eliminados: en vez del 409
+    # genérico, decir cómo recuperarlo
+    eliminado = session.exec(
+        select(Producto).where(
+            Producto.nombre == producto_in.nombre,
+            col(Producto.eliminado_en).is_not(None),
+        )
+    ).first()
+    if eliminado:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Ya existe un producto eliminado llamado {eliminado.nombre}. "
+            "Restáuralo desde Productos > Eliminados",
+        )
     producto = Producto.model_validate(producto_in)
     session.add(producto)
     # Un producto nuevo empieza con stock 0, así que un stock_minimo > 0 abre su
@@ -165,15 +184,76 @@ def update_producto(
 
 
 @router.delete("/{id}", dependencies=[Depends(get_current_active_superuser)])
-def delete_producto(session: SessionDep, id: uuid.UUID) -> Message:
+def delete_producto(
+    session: SessionDep, current_user: CurrentUser, id: uuid.UUID
+) -> Message:
     """
-    Borra un producto. RN-07: responde 409 si ya tiene transacciones.
+    Elimina un producto. Sin movimientos se borra. Con movimientos (RN-07: no se
+    pueden borrar, RN-06) se marca como eliminado y, si le queda stock, se
+    registra un ajuste de salida que lo deja en 0, para que el inventario cuadre.
+    Su historial y los informes no cambian. Se deshace con /restaurar.
     """
     producto = session.get(Producto, id)
     if not producto:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
-    session.delete(producto)
-    # Si tiene movimientos, el RESTRICT hace fallar el commit y
-    # main.integrity_error_handler responde 409
+    if producto.eliminado_en:
+        raise HTTPException(status_code=400, detail="El producto ya está eliminado")
+    # RNF-010: bloquea el producto como un movimiento, así una salida simultánea
+    # no cambia el stock entre leerlo y registrar el ajuste
+    session.refresh(producto, with_for_update=True)
+    tiene_movimientos = session.exec(
+        select(Transaccion.id).where(Transaccion.producto_id == id).limit(1)
+    ).first()
+    if not tiene_movimientos:
+        session.delete(producto)
+        session.commit()
+        return Message(message="Producto eliminado")
+    stock = crud.get_stock(session=session, producto_id=id)
+    if stock > 0:
+        session.add(
+            Transaccion(
+                tipo=TipoTransaccion.salida,
+                cantidad=stock,
+                es_ajuste=True,
+                nota="Producto eliminado",
+                producto_id=id,
+                usuario_id=current_user.id,
+            )
+        )
+        session.flush()
+    producto.eliminado_en = get_datetime_utc()
+    session.add(producto)
+    # Con stock 0 ningún lote tiene restante: se cierran sus alertas de caducidad
+    crud.sincronizar_alerta_stock(session=session, producto=producto)
+    crud.sincronizar_alertas_caducidad(session=session, producto_id=id)
     session.commit()
-    return Message(message="Producto eliminado")
+    ajuste = (
+        f" Se registró un ajuste de salida de {stock} {producto.unidad}."
+        if stock > 0
+        else ""
+    )
+    return Message(
+        message=f"Producto eliminado. Su historial se conserva en informes.{ajuste}"
+    )
+
+
+@router.post(
+    "/{id}/restaurar",
+    dependencies=[Depends(get_current_active_superuser)],
+    response_model=ProductoPublic,
+)
+def restaurar_producto(session: SessionDep, id: uuid.UUID) -> Any:
+    """
+    Vuelve a poner en el catálogo un producto eliminado. Vuelve con stock 0 (el
+    ajuste al eliminarlo se queda en el historial), así que puede abrir su
+    alerta de stock mínimo.
+    """
+    producto = session.get(Producto, id)
+    if not producto:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    producto.eliminado_en = None
+    session.add(producto)
+    crud.sincronizar_alerta_stock(session=session, producto=producto)
+    session.commit()
+    session.refresh(producto)
+    return _publico(session, producto)

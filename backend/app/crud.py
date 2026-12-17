@@ -158,8 +158,11 @@ def get_stock(*, session: Session, producto_id: uuid.UUID) -> int:
 def sincronizar_alerta_stock(*, session: Session, producto: Producto) -> None:
     """RN-10/RN-11: mientras stock < stock_minimo hay una sola alerta activa, y se
     cierra cuando el stock se recupera. Se llama después de cada movimiento y al
-    crear o editar un producto. No hace commit: lo hace quien la llama."""
+    crear o editar un producto. Un producto eliminado no tiene alerta: el ajuste
+    que lo deja en 0 al eliminarlo la abriría. No hace commit: lo hace quien la
+    llama."""
     stock = get_stock(session=session, producto_id=producto.id)
+    hace_falta = stock < producto.stock_minimo and producto.eliminado_en is None
     activa = session.exec(
         select(Alerta).where(
             Alerta.producto_id == producto.id,
@@ -167,7 +170,7 @@ def sincronizar_alerta_stock(*, session: Session, producto: Producto) -> None:
             Alerta.estado == EstadoAlerta.activa,
         )
     ).first()
-    if stock < producto.stock_minimo and not activa:
+    if hace_falta and not activa:
         session.add(
             Alerta(
                 tipo=TipoAlerta.stock_minimo,
@@ -176,7 +179,7 @@ def sincronizar_alerta_stock(*, session: Session, producto: Producto) -> None:
                 f"(mínimo {producto.stock_minimo})",
             )
         )
-    elif stock >= producto.stock_minimo and activa:
+    elif not hace_falta and activa:
         activa.estado = EstadoAlerta.cerrada
         activa.fecha_cierre = get_datetime_utc()
         session.add(activa)

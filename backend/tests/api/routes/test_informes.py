@@ -154,3 +154,27 @@ def test_periodo_invalido(
     sin_zona = {"desde": "2026-11-01T00:00:00", "hasta": "2026-11-02T00:00:00"}
     assert client.get(url, headers=h, params=sin_zona).status_code == 422
     assert client.get(url, params=al_reves).status_code == 401
+
+
+def test_producto_eliminado_sale_solo_en_periodos_en_que_existia(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    h = superuser_token_headers
+    p = create_random_producto(db)
+    mover(db, p, ENTRADA, 5, DIA + timedelta(hours=10))
+    p.eliminado_en = DIA + timedelta(days=2)
+    db.add(p)
+    db.commit()
+
+    def ids(desde: datetime, hasta: datetime) -> list[str]:
+        r = client.get(
+            f"{API}/informes/resumen",
+            headers=h,
+            params={"desde": desde.isoformat(), "hasta": hasta.isoformat()},
+        )
+        return [f["producto_id"] for f in r.json()["data"]]
+
+    # El día de la entrada y el de la eliminación, sí; después, no
+    assert resumen(client, h, p.id, DIA, DIA + timedelta(days=1))["entradas"] == 5
+    assert str(p.id) in ids(DIA + timedelta(days=2), DIA + timedelta(days=3))
+    assert str(p.id) not in ids(DIA + timedelta(days=3), DIA + timedelta(days=4))

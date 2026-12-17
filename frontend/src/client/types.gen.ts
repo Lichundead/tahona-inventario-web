@@ -319,6 +319,10 @@ export type ProductoPublic = {
      */
     created_at?: string | null;
     /**
+     * Eliminado En
+     */
+    eliminado_en?: string | null;
+    /**
      * Stock
      */
     stock?: number;
@@ -1358,6 +1362,36 @@ export type productosUpdateProductoResponses = {
 };
 
 export type productosUpdateProductoResponse = productosUpdateProductoResponses[keyof productosUpdateProductoResponses];
+
+export type productosRestaurarProductoData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/productos/{id}/restaurar';
+};
+
+export type productosRestaurarProductoErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productosRestaurarProductoError = productosRestaurarProductoErrors[keyof productosRestaurarProductoErrors];
+
+export type productosRestaurarProductoResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductoPublic;
+};
+
+export type productosRestaurarProductoResponse = productosRestaurarProductoResponses[keyof productosRestaurarProductoResponses];
 
 export type transaccionesReadTransaccionesData = {
     body?: never;
