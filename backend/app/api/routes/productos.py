@@ -84,6 +84,9 @@ def read_productos(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> A
     "/carga-inicial",
     dependencies=[Depends(get_current_active_superuser)],
     response_model=CargaInicialResumen,
+    # Margen para las cabeceras del multipart. Solo para un superusuario: sin
+    # su token, main.limitar_carga_inicial corta antes con el tope general
+    max_body_size=MAX_PLANTILLA + 64 * 1024,
 )
 def cargar_plantilla(
     session: SessionDep,
