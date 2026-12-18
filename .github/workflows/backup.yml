@@ -1,8 +1,8 @@
 name: Backup DB
 
-# Copia diaria de la base de datos de Neon. El repositorio es público y los
-# artefactos se pueden descargar, así que la copia va cifrada con
-# BACKUP_PASSPHRASE. Cómo restaurarla: despliegue.md del repo privado de documentación
+# Copia diaria de la base de datos de Neon, cifrada con BACKUP_PASSPHRASE y
+# guardada en un bucket privado de Backblaze B2. Cómo restaurarla: despliegue.md
+# del repo privado de documentación
 on:
   schedule:
     - cron: "0 7 * * *" # 2:00 a. m. en Colombia (UTC-5)
@@ -24,8 +24,8 @@ jobs:
         run: |
           set -o pipefail
           test -n "$DATABASE_URL" && test -n "$BACKUP_PASSPHRASE"
-          # La copia se puede descargar del repo público: solo la protege esta
-          # clave, así que una corta se podría adivinar probando
+          # Si alguien obtiene la copia, solo la protege esta clave: una corta se
+          # podría adivinar probando
           if [ "${#BACKUP_PASSPHRASE}" -lt 32 ]; then
             echo "::error::BACKUP_PASSPHRASE tiene menos de 32 caracteres"
             exit 1
@@ -36,9 +36,21 @@ jobs:
                 --symmetric --cipher-algo AES256 -o backup.dump.gpg \
                 3<<<"$BACKUP_PASSPHRASE"
           test -s backup.dump.gpg
-      - name: Store backup
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: db-backup-${{ github.run_number }}
-          path: backup.dump.gpg
-          retention-days: 14
+      # Clave de B2 limitada a este bucket y solo a escribir: si se filtra, no
+      # sirve para leer ni borrar copias. La retención la pone una regla de
+      # ciclo de vida del bucket, no este workflow
+      - name: Upload to Backblaze B2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APP_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.B2_REGION }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          # shortcut: la CLI de AWS 2.23+ manda sumas CRC que algunos S3 compatibles rechazan; quitar si B2 las acepta
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" \
+            && test -n "$AWS_DEFAULT_REGION" && test -n "$B2_BUCKET"
+          aws s3 cp backup.dump.gpg \
+            "s3://$B2_BUCKET/db/$(date -u +%F)-${{ github.run_number }}.dump.gpg" \
+            --endpoint-url "https://s3.$AWS_DEFAULT_REGION.backblazeb2.com"
