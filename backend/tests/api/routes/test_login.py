@@ -1,10 +1,14 @@
 import logging
 import smtplib
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
 from emails.backend.response import SMTPResponse
+from fastapi import HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.testclient import TestClient
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlmodel import Session
@@ -296,6 +300,45 @@ def test_login_bloquea_tras_varios_fallos(client: TestClient, db: Session) -> No
         assert r.status_code == 400
     r = client.post(url, data={"username": user.email, "password": password})
     assert r.status_code == 429
+
+
+def _intentar_login(correo: str) -> int:
+    """Llama a la ruta de login y devuelve el código de estado."""
+    form = OAuth2PasswordRequestForm(username=correo, password="mala")
+    try:
+        login.login_access_token(session=None, form_data=form)  # type: ignore[arg-type]
+    except HTTPException as e:
+        return e.status_code
+    return 200
+
+
+def test_login_en_paralelo_no_salta_el_limite() -> None:
+    # Con la contraseña aún comprobándose, los intentos en paralelo cuentan igual
+    def lento(**_: object) -> None:
+        time.sleep(0.2)
+
+    correo = random_email()
+    with (
+        patch("app.api.routes.login.crud.authenticate", side_effect=lento),
+        ThreadPoolExecutor(max_workers=20) as pool,
+    ):
+        codigos = list(pool.map(_intentar_login, [correo] * 20))
+    assert codigos.count(400) == login.MAX_FALLOS
+    assert codigos.count(429) == 20 - login.MAX_FALLOS
+
+
+def test_muchos_correos_no_desbloquean_uno_bloqueado() -> None:
+    victima, caducado = random_email(), random_email()
+    login._fallos[caducado] = [time.monotonic() - login.VENTANA_FALLOS - 1]
+    with patch("app.api.routes.login.crud.authenticate", return_value=None):
+        for _ in range(login.MAX_FALLOS):
+            assert _intentar_login(victima) == 400
+        for i in range(10_001):
+            _intentar_login(f"relleno{i}@example.com")
+        assert _intentar_login(victima) == 429
+    # El tope de memoria solo borra lo caducado
+    assert caducado not in login._fallos
+    login._fallos.clear()
 
 
 def _pedir_recuperacion(client: TestClient, emails: list[str]) -> int:

@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 from collections import defaultdict
 from datetime import timedelta
@@ -28,6 +29,9 @@ router = APIRouter(tags=["login"])
 MAX_FALLOS = 5
 VENTANA_FALLOS = 15 * 60
 _fallos: defaultdict[str, list[float]] = defaultdict(list)
+# La ruta es síncrona y corre en un pool de hilos: sin este cerrojo, decenas de
+# intentos en paralelo pasan la comprobación antes de que se apunte ninguno
+_fallos_lock = threading.Lock()
 
 # Contra el abuso de "¿Olvidaste tu contraseña?": como mucho MAX_ENVIOS_CORREO
 # correos por dirección y MAX_ENVIOS_TOTAL en total cada VENTANA_ENVIOS, para no
@@ -38,6 +42,32 @@ MAX_ENVIOS_TOTAL = 10
 VENTANA_ENVIOS = 60 * 60
 _envios: defaultdict[str, list[float]] = defaultdict(list)
 logger = logging.getLogger(__name__)
+
+
+def _apuntar_intento(correo: str) -> bool:
+    """Apunta un intento de login; False si el correo ya está bloqueado.
+
+    Se apunta antes de comprobar la contraseña, así un intento cuenta aunque
+    siga en curso; un login correcto borra la entrada.
+    """
+    ahora = time.monotonic()
+    with _fallos_lock:
+        recientes = [t for t in _fallos[correo] if ahora - t < VENTANA_FALLOS]
+        if len(recientes) >= MAX_FALLOS:
+            _fallos[correo] = recientes
+            return False
+        # Tope de memoria si alguien prueba miles de correos distintos: solo se
+        # borra lo caducado, para que inundar con correos no desbloquee a nadie.
+        # Lo que queda está acotado por lo que tarda cada hash de contraseña
+        if len(_fallos) > 10_000:
+            for clave in [
+                c
+                for c, ts in _fallos.items()
+                if all(ahora - t >= VENTANA_FALLOS for t in ts)
+            ]:
+                del _fallos[clave]
+        _fallos[correo] = [*recientes, ahora]
+        return True
 
 
 def _cabe_envio(correo: str) -> bool:
@@ -64,9 +94,7 @@ def login_access_token(
     OAuth2 compatible token login, get an access token for future requests
     """
     correo = form_data.username.strip().lower()
-    ahora = time.monotonic()
-    recientes = [t for t in _fallos[correo] if ahora - t < VENTANA_FALLOS]
-    if len(recientes) >= MAX_FALLOS:
+    if not _apuntar_intento(correo):
         raise HTTPException(
             status_code=429,
             detail="Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo",
@@ -75,14 +103,11 @@ def login_access_token(
         session=session, email=form_data.username, password=form_data.password
     )
     if not user:
-        # Tope de memoria si alguien prueba miles de correos distintos
-        if len(_fallos) > 10_000:
-            _fallos.clear()
-        _fallos[correo] = [*recientes, ahora]
         raise HTTPException(status_code=400, detail="Correo o contraseña incorrectos")
+    with _fallos_lock:
+        _fallos.pop(correo, None)
     if not user.is_active:
         raise HTTPException(status_code=400, detail="Usuario inactivo")
-    _fallos.pop(correo, None)
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     return Token(
         access_token=security.create_access_token(
