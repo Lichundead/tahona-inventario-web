@@ -338,7 +338,12 @@ def test_cabeceras_de_seguridad(client: TestClient) -> None:
     r = client.get(f"{settings.API_V1_STR}/utils/health-check/")
     assert r.headers["X-Frame-Options"] == "DENY"
     assert r.headers["X-Content-Type-Options"] == "nosniff"
-    assert "default-src 'self'" in r.headers["Content-Security-Policy"]
+    csp = r.headers["Content-Security-Policy"]
+    assert "default-src 'self'" in csp
+    # El nonce cambia en cada respuesta: si se repitiera, un script inyectado
+    # podría reutilizarlo
+    otro = client.get(f"{settings.API_V1_STR}/utils/health-check/")
+    assert "'nonce-" in csp and csp != otro.headers["Content-Security-Policy"]
     # Swagger carga desde un CDN: /docs queda sin CSP para que funcione
     assert "Content-Security-Policy" not in client.get("/docs").headers
 
