@@ -65,9 +65,7 @@ def read_transacciones(
     ).all()
     return TransaccionesPublic(
         data=[
-            TransaccionPublic.model_validate(
-                t, update={"usuario": u.full_name or u.email}
-            )
+            TransaccionPublic.model_validate(t, update={"usuario": u.autor})
             for t, u in filas
         ],
         count=count,
@@ -137,5 +135,5 @@ def create_transaccion(
             detail=f"Stock insuficiente: hay {e.disponible} {producto.unidad}",
         )
     return TransaccionPublic.model_validate(
-        transaccion, update={"usuario": current_user.full_name or current_user.email}
+        transaccion, update={"usuario": current_user.autor}
     )

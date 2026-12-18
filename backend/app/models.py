@@ -64,6 +64,13 @@ class User(UserBase, table=True):
     hashed_password: str
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
 
+    # Cómo se muestra quién registró un movimiento: el nombre lo cambia cada
+    # usuario a su gusto y puede repetirse; el correo es único y solo lo cambia
+    # su dueño con la contraseña
+    @property
+    def autor(self) -> str:
+        return f"{self.full_name} ({self.email})" if self.full_name else self.email
+
 
 # Lo que la API devuelve; el id siempre va incluido
 class UserPublic(UserBase):
@@ -218,8 +225,9 @@ class TransaccionPublic(TransaccionBase):
     id: uuid.UUID
     fecha: datetime
     usuario_id: uuid.UUID
-    # Nombre (o correo, si no tiene) de quien lo registró. La lista de usuarios es
-    # solo para el superusuario, así que el historial lo trae ya resuelto
+    # Nombre y correo (o solo el correo) de quien lo registró: User.autor. La
+    # lista de usuarios es solo para el superusuario, así que el historial lo trae
+    # ya resuelto
     usuario: str | None = None
 
 

@@ -9,7 +9,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlmodel import Session, case, col, func, or_, select
+from sqlmodel import Session, case, col, func, or_, select, update
 
 from app.core.config import settings
 from app.core.security import get_password_hash, verify_password
@@ -75,10 +75,21 @@ def authenticate(*, session: Session, email: str, password: str) -> User | None:
     if not verified:
         return None
     if updated_password_hash:
-        db_user.hashed_password = updated_password_hash
-        session.add(db_user)
+        # Solo si la contraseña no cambió entretanto: si no, se pisaría la nueva
+        # con el hash de la vieja. Y entonces no se entra, porque el token iría
+        # firmado con la contraseña nueva (security.clave_de)
+        session.execute(
+            update(User)
+            .where(
+                col(User.id) == db_user.id,
+                col(User.hashed_password) == db_user.hashed_password,
+            )
+            .values(hashed_password=updated_password_hash)
+        )
         session.commit()
         session.refresh(db_user)
+        if db_user.hashed_password != updated_password_hash:
+            return None
     return db_user
 
 

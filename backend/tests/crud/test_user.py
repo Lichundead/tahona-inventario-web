@@ -166,3 +166,29 @@ def test_init_db_no_recrea_el_superusuario_inicial(db: Session) -> None:
     with patch("app.core.db.settings.FIRST_SUPERUSER", correo):
         init_db(db)
     assert crud.get_user_by_email(session=db, email=correo) is None
+
+
+def test_actualizar_hash_no_pisa_un_cambio_de_contrasena_simultaneo(
+    db: Session,
+) -> None:
+    # Un login con la contraseña vieja que mejora el hash no debe pisar la
+    # contraseña nueva que se guardó mientras se verificaba
+    vieja, nueva = random_lower_string(), random_lower_string()
+    user = User(email=random_email(), hashed_password=BcryptHasher().hash(vieja))
+    db.add(user)
+    db.commit()
+    hash_nuevo = security.get_password_hash(nueva)
+
+    def verificar_y_cambiar(password: str, hashed: str) -> tuple[bool, str | None]:
+        resultado = verify_password(password, hashed)
+        with Session(db.get_bind()) as otra:
+            fila = otra.get(User, user.id)
+            assert fila
+            fila.hashed_password = hash_nuevo
+            otra.commit()
+        return resultado
+
+    with patch("app.crud.verify_password", side_effect=verificar_y_cambiar):
+        assert crud.authenticate(session=db, email=user.email, password=vieja) is None
+    db.refresh(user)
+    assert user.hashed_password == hash_nuevo
