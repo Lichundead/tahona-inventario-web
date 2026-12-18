@@ -27,6 +27,24 @@ def custom_generate_unique_id(route: APIRoute) -> str:
 
 es_desarrollo = settings.FASTAPI_ENV == "development"
 
+
+def limpiar_peticion(event: Any, _hint: Any) -> Any:
+    """Quita de los eventos de Sentry el token y el correo de las URL.
+
+    El token de /reset-password?token= va en la query y el correo en la ruta de
+    /password-recovery/{email}; Sentry los guardaría tal cual. La cabecera
+    Authorization ya la tapa Sentry sin send_default_pii.
+    """
+    request = event.get("request") or {}
+    request.pop("query_string", None)
+    url = request.get("url")
+    if isinstance(url, str) and "/password-recovery/" in url:
+        request["url"] = (
+            url.split("/password-recovery/")[0] + "/password-recovery/[correo]"
+        )
+    return event
+
+
 if settings.SENTRY_DSN:
     sentry_sdk.init(
         dsn=str(settings.SENTRY_DSN),
@@ -42,6 +60,8 @@ if settings.SENTRY_DSN:
         # new_password ni current_password, que irían en claro si esas rutas fallan
         max_request_body_size="never",
         include_local_variables=False,
+        before_send=limpiar_peticion,
+        before_send_transaction=limpiar_peticion,
     )
 
 OPENAPI_URL = f"{settings.API_V1_STR}/openapi.json"

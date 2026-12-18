@@ -21,7 +21,7 @@ from app.core.security import (
     verify_password,
 )
 from app.crud import create_user, get_user_by_email
-from app.main import FRONTEND_DIR, es_ruta_de_escaner
+from app.main import FRONTEND_DIR, es_ruta_de_escaner, limpiar_peticion
 from app.models import User, UserCreate
 from app.utils import generate_password_reset_token, send_email
 from tests.utils.user import create_random_user, user_authentication_headers
@@ -545,3 +545,18 @@ def test_cambiar_contrasena_invalida_los_tokens_anteriores(
     assert client.get(me, headers=viejo).status_code == 401
     nuevo = user_authentication_headers(client=client, email=user.email, password=nueva)
     assert client.get(me, headers=nuevo).status_code == 200
+
+
+def test_sentry_no_guarda_token_ni_correo_de_la_url() -> None:
+    evento = {
+        "request": {
+            "url": "https://app.tahona.date/api/v1/password-recovery/ana@example.com",
+            "query_string": "token=secreto",
+        }
+    }
+    limpio = limpiar_peticion(evento, None)
+    assert "query_string" not in limpio["request"]
+    assert "ana@example.com" not in limpio["request"]["url"]
+    assert limpiar_peticion({"message": "sin petición"}, None) == {
+        "message": "sin petición"
+    }
