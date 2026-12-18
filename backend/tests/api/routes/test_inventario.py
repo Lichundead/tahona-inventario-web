@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Iterator
 from datetime import date, timedelta
 from typing import Any
 
@@ -483,3 +484,20 @@ def test_paginacion_fuera_de_rango_responde_422(
         for query in ("skip=-1", "limit=0", "limit=1001"):
             r = client.get(f"{API}/{ruta}/?{query}", headers=superuser_token_headers)
             assert r.status_code == 422, (ruta, query)
+
+
+def test_cuerpo_chunked_grande_se_corta(client: TestClient) -> None:
+    # Sin Content-Length el tope se aplica contando los bytes que llegan
+    def trozos() -> Iterator[bytes]:
+        yield b"["
+        for _ in range(100):
+            yield b"1," * 500
+        yield b"1]"
+
+    r = client.post(
+        f"{API}/transacciones/",
+        content=trozos(),
+        headers={"Content-Type": "application/json"},
+    )
+    assert "content-length" not in {k.lower() for k in r.request.headers}
+    assert r.status_code == 413

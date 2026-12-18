@@ -1,10 +1,14 @@
 import logging
 import smtplib
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
 from emails.backend.response import SMTPResponse
+from fastapi import HTTPException, Request
+from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.testclient import TestClient
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlmodel import Session
@@ -298,14 +302,97 @@ def test_login_bloquea_tras_varios_fallos(client: TestClient, db: Session) -> No
     assert r.status_code == 429
 
 
-def _pedir_recuperacion(client: TestClient, emails: list[str]) -> int:
+def _intentar_login(correo: str, ip: str = "10.0.0.1") -> int:
+    """Llama a la ruta de login desde esa IP y devuelve el código de estado."""
+    form = OAuth2PasswordRequestForm(username=correo, password="mala")
+    request = Request({"type": "http", "headers": [(b"cf-connecting-ip", ip.encode())]})
+    try:
+        login.login_access_token(request=request, session=None, form_data=form)  # type: ignore[arg-type]
+    except HTTPException as e:
+        return e.status_code
+    return 200
+
+
+def test_login_en_paralelo_no_salta_el_limite() -> None:
+    # Con la contraseña aún comprobándose, los intentos en paralelo cuentan igual
+    def lento(**_: object) -> None:
+        time.sleep(0.2)
+
+    correo = random_email()
+    with (
+        patch("app.api.routes.login.crud.authenticate", side_effect=lento),
+        ThreadPoolExecutor(max_workers=20) as pool,
+    ):
+        codigos = list(pool.map(_intentar_login, [correo] * 20))
+    assert codigos.count(400) == login.MAX_FALLOS
+    assert codigos.count(429) == 20 - login.MAX_FALLOS
+
+
+def test_muchos_correos_no_desbloquean_uno_bloqueado() -> None:
+    victima, caducado = random_email(), random_email()
+    login._fallos[(caducado, "*")] = [time.monotonic() - login.VENTANA_FALLOS - 1]
+    with patch("app.api.routes.login.crud.authenticate", return_value=None):
+        for _ in range(login.MAX_FALLOS):
+            assert _intentar_login(victima) == 400
+        for i in range(10_001):
+            _intentar_login(f"relleno{i}@example.com")
+        assert _intentar_login(victima) == 429
+    # El tope de memoria solo borra lo caducado
+    assert (caducado, "*") not in login._fallos
+    login._fallos.clear()
+
+
+def test_bloqueo_desde_otra_ip_no_deja_fuera_al_dueno() -> None:
+    correo = random_email()
+    with patch("app.api.routes.login.crud.authenticate", return_value=None):
+        for _ in range(login.MAX_FALLOS):
+            assert _intentar_login(correo, ip="10.6.6.6") == 400
+        assert _intentar_login(correo, ip="10.6.6.6") == 429
+        # Desde su propia IP el dueño sigue pudiendo intentarlo
+        assert _intentar_login(correo, ip="10.1.1.1") == 400
+
+
+def test_muchas_ip_no_saltan_el_tope_por_correo() -> None:
+    # Con la IP falsificada o un ataque desde muchas IP, el correo se cierra igual
+    correo = random_email()
+    with patch("app.api.routes.login.crud.authenticate", return_value=None):
+        codigos = [
+            _intentar_login(correo, ip=f"10.9.{i // 250}.{i % 250}")
+            for i in range(login.MAX_FALLOS_CORREO + 1)
+        ]
+    assert codigos.count(400) == login.MAX_FALLOS_CORREO
+    assert codigos[-1] == 429
+
+
+def test_recuperar_contrasena_quita_el_bloqueo(client: TestClient, db: Session) -> None:
+    user = create_random_user(db)
+    url = f"{settings.API_V1_STR}/login/access-token"
+    for _ in range(login.MAX_FALLOS):
+        client.post(url, data={"username": user.email, "password": "mala"})
+    nueva = random_lower_string()
+    r = client.post(
+        f"{settings.API_V1_STR}/reset-password/",
+        json={"token": generate_password_reset_token(user=user), "new_password": nueva},
+    )
+    assert r.status_code == 200
+    r = client.post(url, data={"username": user.email, "password": nueva})
+    assert r.status_code == 200
+
+
+def _pedir_recuperacion(
+    client: TestClient, emails: list[str], *, una_ip_cada_uno: bool = False
+) -> int:
     """Pide recuperación para cada correo y devuelve cuántos correos se enviaron."""
     with (
         patch("app.core.config.settings.SMTP_HOST", "smtp.example.com"),
         patch("app.api.routes.login.send_email") as send_email,
     ):
-        for email in emails:
-            r = client.post(f"{settings.API_V1_STR}/password-recovery/{email}")
+        for i, email in enumerate(emails):
+            ip = f"10.2.0.{i}" if una_ip_cada_uno else "10.2.1.1"
+            r = client.post(
+                f"{settings.API_V1_STR}/password-recovery/{email}",
+                headers={"CF-Connecting-IP": ip},
+            )
             # Siempre la misma respuesta, con o sin límite
             assert r.status_code == 200
     return send_email.call_count
@@ -331,7 +418,17 @@ def test_recovery_password_limita_en_total(client: TestClient, db: Session) -> N
         ).email
         for _ in range(login.MAX_ENVIOS_TOTAL + 2)
     ]
-    assert _pedir_recuperacion(client, emails) == login.MAX_ENVIOS_TOTAL
+    assert (
+        _pedir_recuperacion(client, emails, una_ip_cada_uno=True)
+        == login.MAX_ENVIOS_TOTAL
+    )
+
+
+def test_recovery_password_limita_por_ip(client: TestClient, db: Session) -> None:
+    # Una sola IP no gasta el cupo de todos
+    login._envios.clear()
+    emails = [create_random_user(db).email for _ in range(login.MAX_ENVIOS_IP + 2)]
+    assert _pedir_recuperacion(client, emails) == login.MAX_ENVIOS_IP
 
 
 def test_cabeceras_de_seguridad(client: TestClient) -> None:

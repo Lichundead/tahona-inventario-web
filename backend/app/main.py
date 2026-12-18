@@ -3,16 +3,19 @@ from pathlib import Path
 from typing import Any
 
 import sentry_sdk
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from fastapi.routing import APIRoute
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 
+from app.api.deps import get_current_user
 from app.api.main import api_router
-from app.api.routes.productos import MAX_PLANTILLA
 from app.core.config import settings
+from app.core.db import engine
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 # El logger de uvicorn ya sale en los logs de FastAPI Cloud a nivel INFO
@@ -44,8 +47,18 @@ if settings.SENTRY_DSN:
 
 OPENAPI_URL = f"{settings.API_V1_STR}/openapi.json"
 
+CARGA_INICIAL = f"{settings.API_V1_STR}/productos/carga-inicial"
+# El JSON más grande que manda el frontend no llega a 1 KB
+MAX_CUERPO = 64 * 1024
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
+    # FastAPI lee todo el cuerpo (JSON o multipart) antes de llamar a la ruta y
+    # antes del login: sin tope, un JSON de 50 MB sin token ocupa ~300 MB y tumba
+    # la réplica (500 MiB). Este tope cuenta los bytes que llegan, así que vale
+    # también para peticiones chunked sin Content-Length. La carga inicial tiene
+    # el suyo en la ruta
+    max_body_size=MAX_CUERPO,
     # Sin esquema no hay /docs ni /redoc. En producción solo los usan los bots;
     # scripts/generate-client.sh corre con FASTAPI_ENV=development
     openapi_url=OPENAPI_URL if es_desarrollo else None,
@@ -91,29 +104,32 @@ def robots() -> PlainTextResponse:
     return PlainTextResponse("User-agent: *\nDisallow: /\n")
 
 
-CARGA_INICIAL = f"{settings.API_V1_STR}/productos/carga-inicial"
-# El JSON más grande que manda el frontend no llega a 1 KB
-MAX_CUERPO = 64 * 1024
+def _es_superusuario(autorizacion: str) -> bool:
+    if not autorizacion.startswith("Bearer "):
+        return False
+    try:
+        with Session(engine) as session:
+            user = get_current_user(session, autorizacion.removeprefix("Bearer "))
+    except HTTPException:
+        return False
+    return user.is_superuser
 
 
 @app.middleware("http")
-async def limitar_cuerpo(request: Request, call_next: Any) -> Response:
-    # FastAPI lee todo el cuerpo (JSON o multipart) antes de llamar a la ruta y
-    # antes del login: sin este tope, un JSON de 50 MB sin token ocupa ~300 MB y
-    # tumba la réplica (500 MiB). Se corta aquí por Content-Length; la plantilla
-    # lleva margen para las cabeceras del multipart.
-    # shortcut: una petición chunked sin Content-Length pasa sin tope; si
-    # aparecen, limitar el cuerpo mientras se lee
-    largo = request.headers.get("content-length", "")
-    plantilla = request.url.path == CARGA_INICIAL
-    tope = MAX_PLANTILLA + 64 * 1024 if plantilla else MAX_CUERPO
-    if largo.isdigit() and int(largo) > tope:
-        detalle = (
-            "El archivo pasa de 5 MB"
-            if plantilla
-            else "La petición es demasiado grande"
-        )
-        return JSONResponse(status_code=413, content={"detail": detalle})
+async def limitar_carga_inicial(request: Request, call_next: Any) -> Response:
+    # La ruta de carga inicial admite 5 MB, pero solo un superusuario la usa: sin
+    # su token, el tope de siempre, antes de leer el cuerpo. Sin Content-Length
+    # no se sabe cuánto llega, así que también se corta
+    if request.url.path == CARGA_INICIAL:
+        largo = request.headers.get("content-length", "")
+        if not (largo.isdigit() and int(largo) <= MAX_CUERPO) and not (
+            await run_in_threadpool(
+                _es_superusuario, request.headers.get("authorization", "")
+            )
+        ):
+            return JSONResponse(
+                status_code=413, content={"detail": "La petición es demasiado grande"}
+            )
     response: Response = await call_next(request)
     return response
 
