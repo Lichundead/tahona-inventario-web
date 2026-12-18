@@ -63,6 +63,9 @@ class User(UserBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     hashed_password: str
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
+    # Entra en la clave de sus tokens (security.clave_de): al cerrar sesión o al
+    # desactivar al usuario sube, y los tokens y enlaces anteriores dejan de valer
+    version_sesion: int = 0
 
     # Cómo se muestra quién registró un movimiento: el nombre lo cambia cada
     # usuario a su gusto y puede repetirse; el correo es único y solo lo cambia

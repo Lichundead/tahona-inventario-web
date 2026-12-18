@@ -153,9 +153,23 @@ def login_access_token(
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     return Token(
         access_token=security.create_access_token(
-            user.id, user.hashed_password, expires_delta=access_token_expires
+            user.id,
+            security.clave_de(user.hashed_password, user.version_sesion),
+            expires_delta=access_token_expires,
         )
     )
+
+
+@router.post("/logout", response_model=Message)
+def logout(session: SessionDep, current_user: CurrentUser) -> Message:
+    """
+    Cierra la sesión en el servidor: el token deja de valer, en este y en los
+    demás dispositivos del usuario
+    """
+    current_user.version_sesion += 1
+    session.add(current_user)
+    session.commit()
+    return Message(message="Sesión cerrada")
 
 
 @router.post("/login/test-token", response_model=UserPublic)

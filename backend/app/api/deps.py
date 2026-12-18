@@ -62,7 +62,7 @@ def get_current_user(session: SessionDep, token: TokenDep) -> User:
     try:
         jwt.decode(
             token,
-            security.clave_de(user.hashed_password),
+            security.clave_de(user.hashed_password, user.version_sesion),
             algorithms=[security.ALGORITHM],
         )
     except InvalidTokenError:

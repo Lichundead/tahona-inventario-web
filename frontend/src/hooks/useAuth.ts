@@ -39,7 +39,12 @@ const useAuth = () => {
     // El error se muestra dentro del formulario de login, no en un aviso
   })
 
-  const logout = () => {
+  const logout = async () => {
+    // Que el servidor deje de aceptar el token, no solo borrarlo de aquí. Si
+    // falla (sin red, o el token ya no valía) se cierra igual en este navegador
+    try {
+      await LoginService.logout()
+    } catch {}
     localStorage.removeItem("access_token")
     navigate({ to: "/login" })
   }

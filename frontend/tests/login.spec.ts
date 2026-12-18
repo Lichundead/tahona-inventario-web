@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 import { firstSuperuser, firstSuperuserPassword } from "./config.ts"
-import { randomPassword } from "./utils/random.ts"
+import { createUser } from "./utils/privateApi.ts"
+import { randomEmail, randomPassword } from "./utils/random.ts"
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
@@ -72,7 +73,12 @@ test("Log in with invalid password", async ({ page }) => {
 test("Successful log out", async ({ page }) => {
   await page.goto("/login")
 
-  await fillForm(page, firstSuperuser, firstSuperuserPassword)
+  // Un usuario propio: cerrar sesión invalida sus tokens en el servidor, y el
+  // del superusuario lo comparten los demás tests (auth.setup.ts)
+  const email = randomEmail()
+  const password = randomPassword()
+  await createUser({ email, password })
+  await fillForm(page, email, password)
   await page.getByRole("button", { name: "Iniciar sesión" }).click()
 
   await page.waitForURL("/")
@@ -86,7 +92,12 @@ test("Successful log out", async ({ page }) => {
 test("Logged-out user cannot access protected routes", async ({ page }) => {
   await page.goto("/login")
 
-  await fillForm(page, firstSuperuser, firstSuperuserPassword)
+  // Un usuario propio: cerrar sesión invalida sus tokens en el servidor, y el
+  // del superusuario lo comparten los demás tests (auth.setup.ts)
+  const email = randomEmail()
+  const password = randomPassword()
+  await createUser({ email, password })
+  await fillForm(page, email, password)
   await page.getByRole("button", { name: "Iniciar sesión" }).click()
 
   await page.waitForURL("/")
