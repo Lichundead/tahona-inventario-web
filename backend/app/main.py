@@ -1,4 +1,5 @@
 import logging
+import secrets
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +19,6 @@ from app.core.config import settings
 from app.core.db import engine
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
-# El logger de uvicorn ya sale en los logs de FastAPI Cloud a nivel INFO
-diagnostico = logging.getLogger("uvicorn.error")
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -87,10 +86,6 @@ async def bloquear_escaneres(request: Request, call_next: Any) -> Response:
     # también ponga sus cabeceras en el 404
     path = request.url.path
     bloquear = es_ruta_de_escaner(path, desarrollo=es_desarrollo)
-    # shortcut: diagnóstico temporal para saber si los bots entran por el dominio
-    # propio o por *.fastapicloud.dev; se quita cuando esté decidido
-    if bloquear or path == "/":
-        diagnostico.info("host=%s path=%s", request.headers.get("host"), path)
     if bloquear:
         return JSONResponse(status_code=404, content={"detail": "Not Found"})
     response: Response = await call_next(request)
@@ -138,7 +133,10 @@ async def limitar_carga_inicial(request: Request, call_next: Any) -> Response:
 # sonner, que los ponen desde JS.
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; "
+    # Cloudflare (Bot Fight Mode) inyecta un script inline en el HTML y le pone
+    # el nonce que lee de esta cabecera; uno nuevo por respuesta, impredecible
+    "script-src 'self' 'nonce-{}'"
 )
 
 
@@ -156,7 +154,9 @@ async def security_headers(request: Request, call_next: Any) -> Response:
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     # /docs y /redoc cargan Swagger desde un CDN con scripts inline
     if not request.url.path.startswith(("/docs", "/redoc")):
-        response.headers["Content-Security-Policy"] = CSP
+        response.headers["Content-Security-Policy"] = CSP.format(
+            secrets.token_urlsafe(16)
+        )
     # Vite pone un hash en el nombre de /assets/*: el navegador no tiene que
     # revalidarlos. index.html y lo de SIN_HASH cambian sin cambiar de nombre:
     # sin Cache-Control el navegador los guarda por su cuenta (una fracción de lo
