@@ -560,3 +560,21 @@ def test_sentry_no_guarda_token_ni_correo_de_la_url() -> None:
     assert limpiar_peticion({"message": "sin petición"}, None) == {
         "message": "sin petición"
     }
+
+
+def test_recovery_password_no_genera_el_correo_antes_de_responder(
+    client: TestClient, db: Session
+) -> None:
+    # Token y plantilla van en la tarea de fondo: la respuesta tarda lo mismo
+    # exista o no el correo
+    user = create_random_user(db)
+    login._envios.clear()
+    with (
+        patch("app.core.config.settings.SMTP_HOST", "smtp.example.com"),
+        patch("fastapi.BackgroundTasks.add_task") as add_task,
+        patch("app.api.routes.login.generate_password_reset_token") as token,
+    ):
+        r = client.post(f"{settings.API_V1_STR}/password-recovery/{user.email}")
+    assert r.status_code == 200
+    token.assert_not_called()
+    assert add_task.call_args.args[0] is login._enviar_recuperacion
