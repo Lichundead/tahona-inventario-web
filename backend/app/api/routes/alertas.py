@@ -151,5 +151,5 @@ def dar_de_baja(
             detail=f"Stock insuficiente: hay {e.disponible} {producto.unidad}",
         )
     return TransaccionPublic.model_validate(
-        transaccion, update={"usuario": current_user.full_name or current_user.email}
+        transaccion, update={"usuario": current_user.autor}
     )

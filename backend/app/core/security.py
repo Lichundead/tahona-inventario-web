@@ -26,19 +26,21 @@ _hashes = threading.BoundedSemaphore(2)
 ALGORITHM = "HS256"
 
 
-def clave_de(hashed_password: str) -> str:
+def clave_de(hashed_password: str, version_sesion: int) -> str:
     """Clave para firmar los tokens de un usuario. Lleva el hash de su
-    contraseña: al cambiarla, los tokens de sesión y los enlaces de
-    recuperación que ya tenía dejan de valer."""
-    return settings.SECRET_KEY + hashed_password
+    contraseña y su versión de sesión: al cambiar la contraseña, cerrar sesión
+    o desactivar al usuario, los tokens de sesión y los enlaces de recuperación
+    que ya tenía dejan de valer, también si después se reactiva."""
+    return f"{settings.SECRET_KEY}{hashed_password}:{version_sesion}"
 
 
 def create_access_token(
-    subject: str | Any, hashed_password: str, expires_delta: timedelta
+    subject: str | Any, clave: str, expires_delta: timedelta
 ) -> str:
+    """Token de sesión firmado con clave, que sale de clave_de."""
     expire = datetime.now(UTC) + expires_delta
     to_encode = {"exp": expire, "sub": str(subject)}
-    encoded_jwt = jwt.encode(to_encode, clave_de(hashed_password), algorithm=ALGORITHM)
+    encoded_jwt = jwt.encode(to_encode, clave, algorithm=ALGORITHM)
     return encoded_jwt
 
 

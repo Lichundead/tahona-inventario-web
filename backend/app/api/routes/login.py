@@ -12,7 +12,7 @@ from app import crud
 from app.api.deps import CurrentUser, SessionDep
 from app.core import security
 from app.core.config import settings
-from app.models import Message, NewPassword, Token, UserPublic, UserUpdate
+from app.models import Message, NewPassword, Token, User, UserPublic, UserUpdate
 from app.utils import (
     generate_password_reset_token,
     generate_reset_password_email,
@@ -41,8 +41,10 @@ _fallos_lock = threading.Lock()
 
 # Contra el abuso de "¿Olvidaste tu contraseña?": como mucho MAX_ENVIOS_CORREO
 # correos por dirección y MAX_ENVIOS_TOTAL en total cada VENTANA_ENVIOS, para no
-# inundar un buzón ni gastar el cupo diario de Gmail (unos 500).
-# shortcut: en memoria y por réplica, igual que _fallos
+# inundar un buzón ni gastar el cupo diario del proveedor de correo.
+# shortcut: en memoria y por proceso, igual que _fallos: con N réplicas o
+# workers los topes se multiplican por N. Hoy hay una réplica que escala a cero;
+# si crecen, guardar los envíos en la base de datos
 MAX_ENVIOS_CORREO = 3
 # Por IP, antes del total: así un solo cliente no gasta el cupo de todos
 MAX_ENVIOS_IP = 5
@@ -151,9 +153,23 @@ def login_access_token(
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     return Token(
         access_token=security.create_access_token(
-            user.id, user.hashed_password, expires_delta=access_token_expires
+            user.id,
+            security.clave_de(user.hashed_password, user.version_sesion),
+            expires_delta=access_token_expires,
         )
     )
+
+
+@router.post("/logout", response_model=Message)
+def logout(session: SessionDep, current_user: CurrentUser) -> Message:
+    """
+    Cierra la sesión en el servidor: el token deja de valer, en este y en los
+    demás dispositivos del usuario
+    """
+    current_user.version_sesion += 1
+    session.add(current_user)
+    session.commit()
+    return Message(message="Sesión cerrada")
 
 
 @router.post("/login/test-token", response_model=UserPublic)
@@ -162,6 +178,17 @@ def test_token(current_user: CurrentUser) -> Any:
     Test access token
     """
     return current_user
+
+
+def _enviar_recuperacion(user: User, email: str) -> None:
+    email_data = generate_reset_password_email(
+        email_to=user.email, email=email, token=generate_password_reset_token(user=user)
+    )
+    send_email(
+        email_to=user.email,
+        subject=email_data.subject,
+        html_content=email_data.html_content,
+    )
 
 
 @router.post("/password-recovery/{email}")
@@ -184,18 +211,10 @@ def recover_password(
     # Only send email if user actually exists. Al pasar el límite tampoco se
     # avisa: un 429 solo para correos existentes revelaría cuáles lo son
     if user and _cabe_envio(user.email.lower(), ip_cliente(request)):
-        password_reset_token = generate_password_reset_token(user=user)
-        email_data = generate_reset_password_email(
-            email_to=user.email, email=email, token=password_reset_token
-        )
-        # Después de responder: enviar por SMTP tarda segundos, y si la respuesta
-        # esperara al envío, su duración revelaría qué correos existen
-        background_tasks.add_task(
-            send_email,
-            email_to=user.email,
-            subject=email_data.subject,
-            html_content=email_data.html_content,
-        )
+        # Después de responder, también el token y la plantilla: si la respuesta
+        # esperara a algo que solo se hace para correos existentes, su duración
+        # revelaría cuáles lo son
+        background_tasks.add_task(_enviar_recuperacion, user=user, email=email)
     return Message(
         message="Si ese correo está registrado, enviamos un enlace para recuperar la contraseña"
     )

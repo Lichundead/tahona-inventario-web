@@ -63,6 +63,16 @@ class User(UserBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     hashed_password: str
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
+    # Entra en la clave de sus tokens (security.clave_de): al cerrar sesión o al
+    # desactivar al usuario sube, y los tokens y enlaces anteriores dejan de valer
+    version_sesion: int = 0
+
+    # Cómo se muestra quién registró un movimiento: el nombre lo cambia cada
+    # usuario a su gusto y puede repetirse; el correo es único y solo lo cambia
+    # su dueño con la contraseña
+    @property
+    def autor(self) -> str:
+        return f"{self.full_name} ({self.email})" if self.full_name else self.email
 
 
 # Lo que la API devuelve; el id siempre va incluido
@@ -218,8 +228,9 @@ class TransaccionPublic(TransaccionBase):
     id: uuid.UUID
     fecha: datetime
     usuario_id: uuid.UUID
-    # Nombre (o correo, si no tiene) de quien lo registró. La lista de usuarios es
-    # solo para el superusuario, así que el historial lo trae ya resuelto
+    # Nombre y correo (o solo el correo) de quien lo registró: User.autor. La
+    # lista de usuarios es solo para el superusuario, así que el historial lo trae
+    # ya resuelto
     usuario: str | None = None
 
 

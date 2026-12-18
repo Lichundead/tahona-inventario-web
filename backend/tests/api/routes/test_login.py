@@ -16,12 +16,13 @@ from sqlmodel import Session
 from app.api.routes import login
 from app.core.config import settings
 from app.core.security import (
+    clave_de,
     create_access_token,
     get_password_hash,
     verify_password,
 )
 from app.crud import create_user, get_user_by_email
-from app.main import FRONTEND_DIR, es_ruta_de_escaner
+from app.main import FRONTEND_DIR, es_ruta_de_escaner, limpiar_peticion
 from app.models import User, UserCreate
 from app.utils import generate_password_reset_token, send_email
 from tests.utils.user import create_random_user, user_authentication_headers
@@ -250,9 +251,17 @@ def test_token_que_ya_no_sirve_responde_401(client: TestClient, db: Session) -> 
         "no-es-un-jwt",
         create_access_token("no-es-un-uuid", "x", minutos),
         create_access_token(uuid4(), "x", minutos),
-        create_access_token(inactivo.id, inactivo.hashed_password, minutos),
+        create_access_token(
+            inactivo.id,
+            clave_de(inactivo.hashed_password, inactivo.version_sesion),
+            minutos,
+        ),
         # Firmado sin el hash de la contraseña, como antes de este cambio
-        create_access_token(inactivo.id, "", minutos),
+        create_access_token(inactivo.id, settings.SECRET_KEY, minutos),
+        # Firmado sin la versión de sesión, como antes de poder revocarlas
+        create_access_token(
+            inactivo.id, settings.SECRET_KEY + inactivo.hashed_password, minutos
+        ),
     ):
         r = client.post(
             f"{settings.API_V1_STR}/login/test-token",
@@ -278,7 +287,11 @@ def test_enlace_de_recuperacion_y_sesion_no_se_intercambian(
     )
     assert r.status_code == 401, r.json()
 
-    sesion = create_access_token(user.id, user.hashed_password, timedelta(minutes=5))
+    sesion = create_access_token(
+        user.id,
+        clave_de(user.hashed_password, user.version_sesion),
+        timedelta(minutes=5),
+    )
     r = client.post(
         f"{settings.API_V1_STR}/reset-password/",
         json={"token": sesion, "new_password": random_lower_string()},
@@ -545,3 +558,89 @@ def test_cambiar_contrasena_invalida_los_tokens_anteriores(
     assert client.get(me, headers=viejo).status_code == 401
     nuevo = user_authentication_headers(client=client, email=user.email, password=nueva)
     assert client.get(me, headers=nuevo).status_code == 200
+
+
+def test_sentry_no_guarda_token_ni_correo_de_la_url() -> None:
+    evento = {
+        "request": {
+            "url": "https://app.tahona.date/api/v1/password-recovery/ana@example.com",
+            "query_string": "token=secreto",
+        }
+    }
+    limpio = limpiar_peticion(evento, None)
+    assert "query_string" not in limpio["request"]
+    assert "ana@example.com" not in limpio["request"]["url"]
+    assert limpiar_peticion({"message": "sin petición"}, None) == {
+        "message": "sin petición"
+    }
+
+
+def test_recovery_password_no_genera_el_correo_antes_de_responder(
+    client: TestClient, db: Session
+) -> None:
+    # Token y plantilla van en la tarea de fondo: la respuesta tarda lo mismo
+    # exista o no el correo
+    user = create_random_user(db)
+    login._envios.clear()
+    with (
+        patch("app.core.config.settings.SMTP_HOST", "smtp.example.com"),
+        patch("fastapi.BackgroundTasks.add_task") as add_task,
+        patch("app.api.routes.login.generate_password_reset_token") as token,
+    ):
+        r = client.post(f"{settings.API_V1_STR}/password-recovery/{user.email}")
+    assert r.status_code == 200
+    token.assert_not_called()
+    assert add_task.call_args.args[0] is login._enviar_recuperacion
+
+
+def test_cerrar_sesion_invalida_el_token(client: TestClient, db: Session) -> None:
+    # Cerrar sesión no solo borra el token del navegador: el servidor deja de
+    # aceptarlo, también el de otros dispositivos del mismo usuario
+    password = random_lower_string()
+    user = create_user(
+        session=db, user_create=UserCreate(email=random_email(), password=password)
+    )
+    headers = user_authentication_headers(
+        client=client, email=user.email, password=password
+    )
+    otro = user_authentication_headers(
+        client=client, email=user.email, password=password
+    )
+    url = f"{settings.API_V1_STR}/login/test-token"
+    assert client.post(url, headers=headers).status_code == 200
+    assert (
+        client.post(f"{settings.API_V1_STR}/logout", headers=headers).status_code == 200
+    )
+    assert client.post(url, headers=headers).status_code == 401
+    assert client.post(url, headers=otro).status_code == 401
+    # Y se puede volver a entrar
+    nuevo = user_authentication_headers(
+        client=client, email=user.email, password=password
+    )
+    assert client.post(url, headers=nuevo).status_code == 200
+
+
+def test_reactivar_no_revive_tokens_viejos(
+    client: TestClient, db: Session, superuser_token_headers: dict[str, str]
+) -> None:
+    password = random_lower_string()
+    user = create_user(
+        session=db, user_create=UserCreate(email=random_email(), password=password)
+    )
+    headers = user_authentication_headers(
+        client=client, email=user.email, password=password
+    )
+    enlace = generate_password_reset_token(user=user)
+    admin = f"{settings.API_V1_STR}/users/{user.id}"
+    for activo in (False, True):
+        r = client.patch(
+            admin, headers=superuser_token_headers, json={"is_active": activo}
+        )
+        assert r.status_code == 200
+    r = client.post(f"{settings.API_V1_STR}/login/test-token", headers=headers)
+    assert r.status_code == 401
+    r = client.post(
+        f"{settings.API_V1_STR}/reset-password/",
+        json={"token": enlace, "new_password": random_lower_string()},
+    )
+    assert r.status_code == 400

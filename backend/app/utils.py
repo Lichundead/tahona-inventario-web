@@ -130,7 +130,7 @@ def generate_password_reset_token(user: User) -> str:
         # el enlace deja de valer, así no se usa dos veces ni sirve si quedó en
         # los logs. No se confunde con un token de sesión: aquí sub es el correo
         # y allí el id
-        security.clave_de(user.hashed_password),
+        security.clave_de(user.hashed_password, user.version_sesion),
         algorithm=security.ALGORITHM,
     )
     return encoded_jwt
@@ -145,7 +145,7 @@ def verify_password_reset_token(*, session: Session, token: str) -> User | None:
             return None
         jwt.decode(
             token,
-            security.clave_de(user.hashed_password),
+            security.clave_de(user.hashed_password, user.version_sesion),
             algorithms=[security.ALGORITHM],
         )
         return user

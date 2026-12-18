@@ -1,6 +1,7 @@
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 import pytest
 from fastapi.encoders import jsonable_encoder
@@ -9,6 +10,7 @@ from sqlmodel import Session
 
 from app import crud
 from app.core import security
+from app.core.db import init_db
 from app.core.security import verify_password
 from app.models import User, UserCreate, UserUpdate
 from tests.utils.utils import random_email, random_lower_string
@@ -155,3 +157,38 @@ def test_como_mucho_dos_hashes_a_la_vez(monkeypatch: pytest.MonkeyPatch) -> None
     with ThreadPoolExecutor(8) as hilos:
         list(hilos.map(lambda _: verify_password("x", "y"), range(8)))
     assert pico == 2
+
+
+def test_init_db_no_recrea_el_superusuario_inicial(db: Session) -> None:
+    # Con usuarios en la base, borrar o renombrar el superusuario inicial no se
+    # deshace en el siguiente despliegue
+    correo = random_email()
+    with patch("app.core.db.settings.FIRST_SUPERUSER", correo):
+        init_db(db)
+    assert crud.get_user_by_email(session=db, email=correo) is None
+
+
+def test_actualizar_hash_no_pisa_un_cambio_de_contrasena_simultaneo(
+    db: Session,
+) -> None:
+    # Un login con la contraseña vieja que mejora el hash no debe pisar la
+    # contraseña nueva que se guardó mientras se verificaba
+    vieja, nueva = random_lower_string(), random_lower_string()
+    user = User(email=random_email(), hashed_password=BcryptHasher().hash(vieja))
+    db.add(user)
+    db.commit()
+    hash_nuevo = security.get_password_hash(nueva)
+
+    def verificar_y_cambiar(password: str, hashed: str) -> tuple[bool, str | None]:
+        resultado = verify_password(password, hashed)
+        with Session(db.get_bind()) as otra:
+            fila = otra.get(User, user.id)
+            assert fila
+            fila.hashed_password = hash_nuevo
+            otra.commit()
+        return resultado
+
+    with patch("app.crud.verify_password", side_effect=verificar_y_cambiar):
+        assert crud.authenticate(session=db, email=user.email, password=vieja) is None
+    db.refresh(user)
+    assert user.hashed_password == hash_nuevo
