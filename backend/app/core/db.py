@@ -21,13 +21,13 @@ def init_db(session: Session) -> None:
     # This works because the models are already imported and registered from app.models
     # SQLModel.metadata.create_all(engine)
 
-    user = session.exec(
-        select(User).where(User.email == settings.FIRST_SUPERUSER)
-    ).first()
-    if not user:
+    # Solo en una base vacía. Si se buscara por el correo, cada despliegue
+    # volvería a crear el superusuario inicial, con la contraseña de arranque,
+    # después de que alguien lo borrara o le cambiara el correo
+    if session.exec(select(User).limit(1)).first() is None:
         user_in = UserCreate(
             email=settings.FIRST_SUPERUSER,
             password=settings.FIRST_SUPERUSER_PASSWORD,
             is_superuser=True,
         )
-        user = crud.create_user(session=session, user_create=user_in)
+        crud.create_user(session=session, user_create=user_in)
