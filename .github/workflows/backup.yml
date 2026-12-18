@@ -24,6 +24,12 @@ jobs:
         run: |
           set -o pipefail
           test -n "$DATABASE_URL" && test -n "$BACKUP_PASSPHRASE"
+          # La copia se puede descargar del repo público: solo la protege esta
+          # clave, así que una corta se podría adivinar probando
+          if [ "${#BACKUP_PASSPHRASE}" -lt 32 ]; then
+            echo "::error::BACKUP_PASSPHRASE tiene menos de 32 caracteres"
+            exit 1
+          fi
           docker run --rm -e DATABASE_URL postgres:18 \
             sh -c 'pg_dump --format=custom --no-owner "$DATABASE_URL"' \
             | gpg --batch --pinentry-mode loopback --passphrase-fd 3 \
