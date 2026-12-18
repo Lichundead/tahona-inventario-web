@@ -5,7 +5,7 @@ from collections import defaultdict
 from datetime import timedelta
 from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app import crud
@@ -22,13 +22,19 @@ from app.utils import (
 
 router = APIRouter(tags=["login"])
 
-# Contra la fuerza bruta: tras MAX_FALLOS contraseñas incorrectas para un correo,
-# ese correo no puede entrar durante VENTANA_FALLOS segundos.
+# Contra la fuerza bruta: tras MAX_FALLOS contraseñas incorrectas para un correo
+# desde una IP, esa IP no puede entrar con ese correo durante VENTANA_FALLOS
+# segundos. Contar por correo + IP evita que un tercero deje fuera al dueño;
+# MAX_FALLOS_CORREO, sumando todas las IP, acota un ataque desde muchas IP o con
+# la IP falsificada (ver ip_cliente).
 # shortcut: en memoria, por réplica (hasta 3 en FastAPI Cloud Hobby) y se borra al
 # escalar a cero; si el tráfico crece, guardarlo en la base de datos o Redis
 MAX_FALLOS = 5
+MAX_FALLOS_CORREO = 50
 VENTANA_FALLOS = 15 * 60
-_fallos: defaultdict[str, list[float]] = defaultdict(list)
+# Clave (correo, ip), o (correo, "*") para el total del correo. Las comprobaciones
+# de la contraseña actual en /users/me usan (id del usuario, "*")
+_fallos: defaultdict[tuple[str, str], list[float]] = defaultdict(list)
 # La ruta es síncrona y corre en un pool de hilos: sin este cerrojo, decenas de
 # intentos en paralelo pasan la comprobación antes de que se apunte ninguno
 _fallos_lock = threading.Lock()
@@ -38,23 +44,40 @@ _fallos_lock = threading.Lock()
 # inundar un buzón ni gastar el cupo diario de Gmail (unos 500).
 # shortcut: en memoria y por réplica, igual que _fallos
 MAX_ENVIOS_CORREO = 3
+# Por IP, antes del total: así un solo cliente no gasta el cupo de todos
+MAX_ENVIOS_IP = 5
 MAX_ENVIOS_TOTAL = 10
 VENTANA_ENVIOS = 60 * 60
 _envios: defaultdict[str, list[float]] = defaultdict(list)
+_envios_lock = threading.Lock()
 logger = logging.getLogger(__name__)
 
 
-def _apuntar_intento(correo: str) -> bool:
-    """Apunta un intento de login; False si el correo ya está bloqueado.
+def ip_cliente(request: Request) -> str:
+    """IP del visitante.
+
+    Cloudflare la pone en CF-Connecting-IP y pisa la que mande el cliente. Quien
+    llega sin pasar por Cloudflare (en desarrollo) podría falsificarla: por eso
+    MAX_FALLOS_CORREO acota el total por correo.
+    """
+    socket = request.client.host if request.client else ""
+    return request.headers.get("cf-connecting-ip") or socket
+
+
+def apuntar_intento(topes: dict[tuple[str, str], int]) -> bool:
+    """Apunta un intento en cada clave; False si alguna ya llegó a su tope.
 
     Se apunta antes de comprobar la contraseña, así un intento cuenta aunque
-    siga en curso; un login correcto borra la entrada.
+    siga en curso; una contraseña correcta borra las entradas (borrar_intentos).
     """
     ahora = time.monotonic()
     with _fallos_lock:
-        recientes = [t for t in _fallos[correo] if ahora - t < VENTANA_FALLOS]
-        if len(recientes) >= MAX_FALLOS:
-            _fallos[correo] = recientes
+        recientes = {
+            clave: [t for t in _fallos[clave] if ahora - t < VENTANA_FALLOS]
+            for clave in topes
+        }
+        _fallos.update(recientes)
+        if any(len(recientes[clave]) >= tope for clave, tope in topes.items()):
             return False
         # Tope de memoria si alguien prueba miles de correos distintos: solo se
         # borra lo caducado, para que inundar con correos no desbloquee a nadie.
@@ -66,35 +89,53 @@ def _apuntar_intento(correo: str) -> bool:
                 if all(ahora - t >= VENTANA_FALLOS for t in ts)
             ]:
                 del _fallos[clave]
-        _fallos[correo] = [*recientes, ahora]
+        for clave, marcas in recientes.items():
+            _fallos[clave] = [*marcas, ahora]
         return True
 
 
-def _cabe_envio(correo: str) -> bool:
+def borrar_intentos(dueno: str) -> None:
+    """Olvida los intentos de un correo o usuario, desde cualquier IP."""
+    with _fallos_lock:
+        for clave in [c for c in _fallos if c[0] == dueno]:
+            del _fallos[clave]
+
+
+def _cabe_envio(correo: str, ip: str) -> bool:
     """Apunta un envío de recuperación si cabe en los límites."""
     ahora = time.monotonic()
-    for clave in (correo, "*"):
-        _envios[clave] = [t for t in _envios[clave] if ahora - t < VENTANA_ENVIOS]
-    if (
-        len(_envios[correo]) >= MAX_ENVIOS_CORREO
-        or len(_envios["*"]) >= MAX_ENVIOS_TOTAL
-    ):
-        logger.warning("Recuperación de contraseña limitada: no se envía el correo")
-        return False
-    _envios[correo].append(ahora)
-    _envios["*"].append(ahora)
-    return True
+    # Un correo no lleva "ip:" delante (tiene @), así que las claves no chocan
+    topes = {
+        correo: MAX_ENVIOS_CORREO,
+        f"ip:{ip}": MAX_ENVIOS_IP,
+        "*": MAX_ENVIOS_TOTAL,
+    }
+    with _envios_lock:
+        for clave in topes:
+            _envios[clave] = [t for t in _envios[clave] if ahora - t < VENTANA_ENVIOS]
+        if any(len(_envios[clave]) >= tope for clave, tope in topes.items()):
+            logger.warning("Recuperación de contraseña limitada: no se envía el correo")
+            return False
+        for clave in topes:
+            _envios[clave].append(ahora)
+        return True
 
 
 @router.post("/login/access-token")
 def login_access_token(
-    session: SessionDep, form_data: Annotated[OAuth2PasswordRequestForm, Depends()]
+    request: Request,
+    session: SessionDep,
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
 ) -> Token:
     """
     OAuth2 compatible token login, get an access token for future requests
     """
     correo = form_data.username.strip().lower()
-    if not _apuntar_intento(correo):
+    topes = {
+        (correo, ip_cliente(request)): MAX_FALLOS,
+        (correo, "*"): MAX_FALLOS_CORREO,
+    }
+    if not apuntar_intento(topes):
         raise HTTPException(
             status_code=429,
             detail="Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo",
@@ -104,8 +145,7 @@ def login_access_token(
     )
     if not user:
         raise HTTPException(status_code=400, detail="Correo o contraseña incorrectos")
-    with _fallos_lock:
-        _fallos.pop(correo, None)
+    borrar_intentos(correo)
     if not user.is_active:
         raise HTTPException(status_code=400, detail="Usuario inactivo")
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -126,7 +166,7 @@ def test_token(current_user: CurrentUser) -> Any:
 
 @router.post("/password-recovery/{email}")
 def recover_password(
-    email: str, session: SessionDep, background_tasks: BackgroundTasks
+    email: str, request: Request, session: SessionDep, background_tasks: BackgroundTasks
 ) -> Message:
     """
     Password Recovery
@@ -143,7 +183,7 @@ def recover_password(
     # Always return the same response to prevent email enumeration attacks
     # Only send email if user actually exists. Al pasar el límite tampoco se
     # avisa: un 429 solo para correos existentes revelaría cuáles lo son
-    if user and _cabe_envio(user.email.lower()):
+    if user and _cabe_envio(user.email.lower(), ip_cliente(request)):
         password_reset_token = generate_password_reset_token(user=user)
         email_data = generate_reset_password_email(
             email_to=user.email, email=email, token=password_reset_token
@@ -180,4 +220,7 @@ def reset_password(session: SessionDep, body: NewPassword) -> Message:
         db_user=user,
         user_in=user_in_update,
     )
+    # Quien recupera la contraseña demuestra que el correo es suyo: se le quita
+    # el bloqueo, aunque lo haya causado otro
+    borrar_intentos(user.email.lower())
     return Message(message="Contraseña actualizada")

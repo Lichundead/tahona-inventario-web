@@ -12,6 +12,7 @@ from app.api.deps import (
     Skip,
     get_current_active_superuser,
 )
+from app.api.routes.login import MAX_FALLOS, apuntar_intento, borrar_intentos
 from app.core.config import settings
 from app.core.security import get_password_hash, verify_password
 from app.models import (
@@ -27,6 +28,24 @@ from app.models import (
 from app.utils import generate_new_account_email, send_email
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+def _comprobar_contrasena_actual(user: User, password: str) -> None:
+    """400 si la contraseña no es la del usuario; 429 tras MAX_FALLOS seguidos.
+
+    Sin límite, quien encuentre una sesión abierta podría adivinar la contraseña
+    a base de intentos.
+    """
+    dueno = str(user.id)
+    if not apuntar_intento({(dueno, "*"): MAX_FALLOS}):
+        raise HTTPException(
+            status_code=429,
+            detail="Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo",
+        )
+    verified, _ = verify_password(password, user.hashed_password)
+    if not verified:
+        raise HTTPException(status_code=400, detail="Contraseña incorrecta")
+    borrar_intentos(dueno)
 
 
 @router.get(
@@ -93,11 +112,7 @@ def update_user_me(
     # encuentre abierta cambiaría el correo y se quedaría con la cuenta. Va antes
     # del 409 para no revelar a esa persona qué correos existen
     if user_in.email and user_in.email.lower() != current_user.email.lower():
-        verified, _ = verify_password(
-            user_in.current_password or "", current_user.hashed_password
-        )
-        if not verified:
-            raise HTTPException(status_code=400, detail="Contraseña incorrecta")
+        _comprobar_contrasena_actual(current_user, user_in.current_password or "")
     if user_in.email:
         existing_user = crud.get_user_by_email(session=session, email=user_in.email)
         if existing_user and existing_user.id != current_user.id:
@@ -119,9 +134,7 @@ def update_password_me(
     """
     Update own password.
     """
-    verified, _ = verify_password(body.current_password, current_user.hashed_password)
-    if not verified:
-        raise HTTPException(status_code=400, detail="Contraseña incorrecta")
+    _comprobar_contrasena_actual(current_user, body.current_password)
     if body.current_password == body.new_password:
         raise HTTPException(
             status_code=400, detail="La nueva contraseña no puede ser igual a la actual"

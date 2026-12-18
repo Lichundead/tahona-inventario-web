@@ -480,3 +480,22 @@ def test_correo_de_bienvenida_no_lleva_la_contrasena(
         )
     assert r.status_code == 200
     assert password not in send_email.call_args.kwargs["html_content"]
+
+
+def test_contrasena_actual_tiene_limite_de_intentos(
+    client: TestClient, db: Session
+) -> None:
+    # Con una sesión abierta no se puede adivinar la contraseña a base de intentos
+    _, password, headers = _usuario_con_sesion(client, db)
+    url = f"{settings.API_V1_STR}/users/me/password"
+    mala = {"current_password": "incorrecta", "new_password": random_lower_string()}
+    for _ in range(5):
+        assert client.patch(url, headers=headers, json=mala).status_code == 400
+    buena = {"current_password": password, "new_password": random_lower_string()}
+    assert client.patch(url, headers=headers, json=buena).status_code == 429
+    r = client.patch(
+        f"{settings.API_V1_STR}/users/me",
+        headers=headers,
+        json={"email": random_email(), "current_password": password},
+    )
+    assert r.status_code == 429

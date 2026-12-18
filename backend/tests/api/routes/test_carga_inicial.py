@@ -208,3 +208,29 @@ def test_solo_superusuario(
         files={"archivo": ("carga.xlsx", plantilla([], []))},
     )
     assert r.status_code == 403
+
+
+def test_sin_superusuario_la_plantilla_tiene_el_tope_normal(
+    client: TestClient, normal_user_token_headers: dict[str, str]
+) -> None:
+    # El tope de 5 MB solo vale con token de superusuario: sin él, 64 KB
+    archivo = {"archivo": ("carga.xlsx", b"0" * 1024 * 1024)}
+    assert client.post(URL, files=archivo).status_code == 413
+    r = client.post(URL, headers=normal_user_token_headers, files=archivo)
+    assert r.status_code == 413
+    r = client.post(URL, headers={"Authorization": "Bearer basura"}, files=archivo)
+    assert r.status_code == 413
+
+
+def test_superusuario_sube_plantilla_de_mas_de_64_kb(
+    client: TestClient, superuser_token_headers: dict[str, str]
+) -> None:
+    # 1 MB pasa el tope; el archivo no es un Excel válido, así que lo rechaza
+    # la ruta, no el tope
+    r = client.post(
+        URL,
+        headers=superuser_token_headers,
+        params={"confirmar": False},
+        files={"archivo": ("carga.xlsx", b"0" * 1024 * 1024)},
+    )
+    assert r.status_code != 413
