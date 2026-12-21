@@ -88,3 +88,33 @@ test("Descarga el resumen de un día en PDF", async ({ page, request }) => {
     "informe-diario-2026-11-18.pdf",
   )
 })
+
+test("Informes no pide /transacciones al cargar y la navegación reutiliza usuario y categorías", async ({
+  page,
+}) => {
+  const conteo = { me: 0, categorias: 0, transaccionesEnInformes: 0 }
+  let enInformes = false
+
+  page.on("request", (req) => {
+    const url = new URL(req.url())
+    if (url.pathname === "/api/v1/users/me") conteo.me++
+    if (url.pathname === "/api/v1/categorias/") conteo.categorias++
+    if (enInformes && url.pathname === "/api/v1/transacciones/") {
+      conteo.transaccionesEnInformes++
+    }
+  })
+
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible()
+
+  await page.getByRole("link", { name: "Productos", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Productos" })).toBeVisible()
+
+  enInformes = true
+  await page.getByRole("link", { name: "Informes", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Informes" })).toBeVisible()
+
+  expect(conteo.transaccionesEnInformes).toBe(0)
+  expect(conteo.me).toBe(1)
+  expect(conteo.categorias).toBe(1)
+})
