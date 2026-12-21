@@ -34,6 +34,7 @@ jobs:
           changed:
             - backend/**
             - frontend/**
+            - packages/**
             # los lockfiles viven en la raíz: sin esto, los PRs de Dependabot no corren Playwright
             - pyproject.toml
             - uv.lock

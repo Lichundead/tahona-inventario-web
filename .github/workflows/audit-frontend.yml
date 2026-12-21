@@ -1,0 +1,42 @@
+name: Audit frontend
+
+# Dependabot solo ve las dependencias directas de bun.lock (unas 60 de ~640):
+# una vulnerabilidad en una transitiva no genera alerta ni PR de seguridad.
+# bun audit revisa el lockfile entero cada día, en PRs y antes de desplegar;
+# si falla el cron diario, GitHub avisa por correo.
+on:
+  schedule:
+    - cron: "0 12 * * *" # 7:00 a. m. en Colombia (UTC-5)
+  pull_request:
+    paths:
+      - bun.lock
+      - package.json
+      - frontend/package.json
+      - "packages/*/package.json"
+      - .github/workflows/audit-frontend.yml
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+          no-cache: true
+      # Comprueba que bun.lock coincide con los package.json sin instalar ni correr scripts
+      - name: Verify lockfile sync
+        run: bun install --frozen-lockfile --dry-run --ignore-scripts
+      # Lee solo bun.lock, no instala nada. Falla con high o critical
+      - name: Audit dependencies
+        run: bun audit --audit-level=high

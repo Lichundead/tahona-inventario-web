@@ -16,7 +16,6 @@ from app.models import (
     TipoTransaccion,
     Transaccion,
     TransaccionCreate,
-    get_datetime_utc,
 )
 from tests.utils.inventario import create_random_producto
 from tests.utils.user import create_random_user
@@ -105,7 +104,7 @@ def test_lote_gastado_antes_de_avisar_no_sale_como_vencido(db: Session) -> None:
         .where(Transaccion.producto_id == producto.id)
         .where(Transaccion.tipo == TipoTransaccion.entrada)
     ).all()
-    lote_a.fecha_vencimiento = get_datetime_utc().date() - timedelta(days=3)
+    lote_a.fecha_vencimiento = crud.hoy() - timedelta(days=3)
     db.add(lote_a)
     db.commit()
     # Lote B: con stock otra vez, el lote A no debe salir como vencido
@@ -188,7 +187,7 @@ def test_alertas_traen_fecha_y_cantidad_del_lote(
     mias = {
         a["tipo"]: a for a in r.json()["data"] if a["producto_id"] == str(producto.id)
     }
-    vence = get_datetime_utc().date() + timedelta(days=-3)
+    vence = crud.hoy() + timedelta(days=-3)
     assert mias["caducidad"]["fecha_vencimiento"] == vence.isoformat()
     assert mias["caducidad"]["lote_cantidad"] == 5
     assert mias["caducidad"]["lote_restante"] == 2

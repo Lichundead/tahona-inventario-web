@@ -1,12 +1,13 @@
 import uuid
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any
 
 import httpx
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+from app import crud
 from app.core.config import settings
 from app.models import Categoria, Producto
 from tests.utils.inventario import create_random_categoria, create_random_producto
@@ -291,7 +292,7 @@ def test_eliminar_producto_con_movimientos_lo_oculta_y_ajusta_el_stock(
     # RN-07: con movimientos no se borra; se marca como eliminado
     h = superuser_token_headers
     p = create_random_producto(db, stock_minimo=5, alerta_caducidad=True)
-    vence = (date.today() + timedelta(days=1)).isoformat()
+    vence = (crud.hoy() + timedelta(days=1)).isoformat()
     mover(client, h, p.id, "entrada", 3, fecha_vencimiento=vence)
     assert len(alertas(client, h, p.id, "activa")) == 2  # stock y caducidad
 
@@ -415,7 +416,7 @@ def test_desactivar_alerta_caducidad_cierra_sus_alertas(
 ) -> None:
     h = superuser_token_headers
     p = create_random_producto(db, alerta_caducidad=True)
-    manana = (date.today() + timedelta(days=1)).isoformat()
+    manana = (crud.hoy() + timedelta(days=1)).isoformat()
     mover(client, h, p.id, "entrada", 5, fecha_vencimiento=manana)
     assert len(alertas(client, h, p.id, "activa")) == 1
     r = client.patch(
@@ -431,7 +432,7 @@ def test_ajuste_no_lleva_fecha_de_vencimiento(
     # Un ajuste corrige un conteo, no es un lote: no puede generar alerta de caducidad
     h = superuser_token_headers
     p = create_random_producto(db, alerta_caducidad=True)
-    manana = (date.today() + timedelta(days=1)).isoformat()
+    manana = (crud.hoy() + timedelta(days=1)).isoformat()
     r = mover(client, h, p.id, "entrada", 5, es_ajuste=True, fecha_vencimiento=manana)
     assert r.status_code == 400
     assert stock(client, h, p.id) == 0

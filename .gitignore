@@ -8,6 +8,10 @@ backend/app/frontend/
 /playwright/.cache/
 .DS_Store
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 graphify-out/
 /graphify-out/
 graphify-out.zip

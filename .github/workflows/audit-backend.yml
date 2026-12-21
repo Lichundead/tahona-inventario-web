@@ -1,0 +1,38 @@
+name: Audit backend
+
+# Las alertas de Dependabot sobre uv.lock son pasivas: no fallan PRs ni frenan
+# un despliegue si se publica un CVE justo antes de etiquetar una versión.
+# uv audit comprueba que uv.lock esté sincronizado (--locked) y consulta OSV
+# sin crear el entorno virtual ni ejecutar código de paquetes.
+on:
+  schedule:
+    - cron: "5 12 * * *" # 7:05 a. m. en Colombia (UTC-5)
+  pull_request:
+    paths:
+      - uv.lock
+      - pyproject.toml
+      - backend/pyproject.toml
+      - .python-version
+      - .github/workflows/audit-backend.yml
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "latest-known"
+          enable-cache: false
+      - name: Audit dependencies
+        run: uv audit --locked --preview-features audit-command

@@ -34,8 +34,12 @@ updates:
     directory: /backend
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
