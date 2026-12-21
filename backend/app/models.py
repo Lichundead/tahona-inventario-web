@@ -259,8 +259,11 @@ class Alerta(SQLModel, table=True):
     mensaje: str = Field(max_length=255)
     fecha_generacion: datetime = Field(default_factory=get_datetime_utc)
     fecha_cierre: datetime | None = None
-    # CASCADE: si se borra el producto, se borran sus alertas
-    producto_id: uuid.UUID = Field(foreign_key="producto.id", ondelete="CASCADE")
+    # CASCADE: si se borra el producto, se borran sus alertas. El índice evita
+    # recorrer toda la tabla al sincronizar las alertas tras cada movimiento
+    producto_id: uuid.UUID = Field(
+        foreign_key="producto.id", ondelete="CASCADE", index=True
+    )
     # Solo en alertas de caducidad: la entrada (lote) que va a vencer. Sirve para
     # no repetir la alerta del mismo lote
     transaccion_id: uuid.UUID | None = Field(
