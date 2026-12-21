@@ -127,24 +127,26 @@ def stock_por_producto() -> Any:
     )
 
 
-def restante_por_lote() -> Any:
+def restante_por_lote(producto_id: uuid.UUID | None = None) -> Any:
     """Subconsulta (transaccion_id, restante): cuánto queda de cada entrada.
     Las salidas no dicen de qué lote salen, así que supone que lo que entró
     primero sale primero: las salidas del producto gastan las entradas en orden
     de llegada. Con ese orden el cálculo de una vez da lo mismo que seguir las
     salidas una a una, porque el stock nunca queda negativo (RN-04). Un ajuste
     que suma cuenta como un lote más y uno que resta, como una salida.
+    Con producto_id calcula solo ese producto usando su índice, sin ordenar todo
+    el historial al registrar un movimiento.
     shortcut: si usan un lote nuevo antes que uno viejo, la cifra se equivoca;
     solo una salida que elija su lote lo arregla, y añade un paso a cada salida"""
-    salidas = (
-        select(
-            col(Transaccion.producto_id).label("producto_id"),
-            func.sum(Transaccion.cantidad).label("total"),
-        )
-        .where(Transaccion.tipo == TipoTransaccion.salida)
-        .group_by(col(Transaccion.producto_id))
-        .subquery()
-    )
+    salidas_stmt: Any = select(
+        col(Transaccion.producto_id).label("producto_id"),
+        func.sum(Transaccion.cantidad).label("total"),
+    ).where(Transaccion.tipo == TipoTransaccion.salida)
+    entradas_filtro: list[Any] = [Transaccion.tipo == TipoTransaccion.entrada]
+    if producto_id is not None:
+        salidas_stmt = salidas_stmt.where(Transaccion.producto_id == producto_id)
+        entradas_filtro.append(Transaccion.producto_id == producto_id)
+    salidas = salidas_stmt.group_by(col(Transaccion.producto_id)).subquery()
     # Entradas del producto hasta esta, incluida
     acumulado = func.sum(Transaccion.cantidad).over(
         partition_by=col(Transaccion.producto_id),
@@ -157,7 +159,7 @@ def restante_por_lote() -> Any:
     return (
         select(col(Transaccion.id).label("transaccion_id"), restante.label("restante"))
         .outerjoin(salidas, salidas.c.producto_id == Transaccion.producto_id)
-        .where(Transaccion.tipo == TipoTransaccion.entrada)
+        .where(*entradas_filtro)
         .subquery()
     )
 
@@ -213,9 +215,21 @@ def hoy() -> date:
     return datetime.now(COLOMBIA).date()
 
 
+# Último día (hora de Colombia) en que esta réplica revisó caducidades al abrir
+# GET /alertas. Las rutas que crean o cambian lotes ya llaman a
+# sincronizar_alertas_caducidad en su propia transacción; sin movimientos, solo
+# el cambio de fecha puede abrir alertas nuevas.
+_dia_caducidad: date | None = None
+
+
+def limpiar_cache_caducidad() -> None:
+    global _dia_caducidad
+    _dia_caducidad = None
+
+
 def sincronizar_alertas_caducidad(
     *, session: Session, producto_id: uuid.UUID | None = None
-) -> None:
+) -> bool:
     """RF-023: crea una alerta por cada lote (entrada) que vence en
     DIAS_AVISO_CADUCIDAD días o menos, si el producto tiene alerta_caducidad y
     al lote le queda algo (restante_por_lote). También cierra las alertas de
@@ -224,15 +238,19 @@ def sincronizar_alertas_caducidad(
     con stock es justo lo que hay que revisar.
 
     No hay una tarea programada que revise las fechas cada día. Esta función
-    corre en GET /alertas (al abrir el dashboard) y después de cada movimiento.
-    Sin producto_id revisa todos los productos. No hace commit."""
-    restante = restante_por_lote()
+    corre una vez al día en GET /alertas (sincronizar_caducidad_diaria) y
+    después de cada movimiento o cambio de producto. Sin producto_id revisa
+    todos los productos. No hace commit; devuelve True si abrió o cerró alguna
+    alerta."""
+    restante = restante_por_lote(producto_id)
     limite = hoy() + timedelta(days=settings.DIAS_AVISO_CADUCIDAD)
     # Lotes que ya tienen alerta, activa o cerrada, para que una alerta
     # descartada no vuelva a salir
     avisados = select(Alerta.transaccion_id).where(
         col(Alerta.transaccion_id).is_not(None)
     )
+    if producto_id:
+        avisados = avisados.where(Alerta.producto_id == producto_id)
     # Lotes que necesitan una alerta nueva. Un lote gastado se queda en 0 aunque
     # entre stock nuevo, porque las salidas gastan primero lo más viejo
     lotes = (
@@ -265,7 +283,8 @@ def sincronizar_alertas_caducidad(
     # shortcut: dos GET /alertas simultáneos pueden insertar dos veces la alerta
     # del mismo lote; un índice único en alerta.transaccion_id lo arregla, pero
     # necesita una migración
-    for lote, producto in session.exec(lotes).all():
+    nuevos = session.exec(lotes).all()
+    for lote, producto in nuevos:
         session.add(
             Alerta(
                 tipo=TipoAlerta.caducidad,
@@ -275,10 +294,25 @@ def sincronizar_alertas_caducidad(
                 f"{producto.unidad} vence el {lote.fecha_vencimiento}",
             )
         )
-    for alerta in session.exec(agotadas).all():
+    cerradas = session.exec(agotadas).all()
+    for alerta in cerradas:
         alerta.estado = EstadoAlerta.cerrada
         alerta.fecha_cierre = get_datetime_utc()
         session.add(alerta)
+    return bool(nuevos or cerradas)
+
+
+def sincronizar_caducidad_diaria(*, session: Session) -> None:
+    """Sincroniza las alertas de caducidad como mucho una vez por día local.
+    Solo hace commit si hubo cambios, evitando devolver la conexión al pool y
+    pagar un COMMIT + pool_pre_ping extra en cada lectura del dashboard."""
+    global _dia_caducidad
+    dia = hoy()
+    if _dia_caducidad == dia:
+        return
+    if sincronizar_alertas_caducidad(session=session):
+        session.commit()
+    _dia_caducidad = dia
 
 
 def registrar_transaccion(

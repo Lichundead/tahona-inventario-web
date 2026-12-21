@@ -43,10 +43,9 @@ def read_alertas(
     Lista las alertas, por defecto solo las activas. Con estado vacío devuelve
     todas.
     """
-    # Revisa las fechas de vencimiento antes de listar. Así el dashboard está al
-    # día sin una tarea programada que corra cada noche
-    crud.sincronizar_alertas_caducidad(session=session)
-    session.commit()
+    # Revisa las fechas de vencimiento una vez al día antes de listar. Así el
+    # dashboard está al día sin una tarea programada ni un COMMIT en cada lectura
+    crud.sincronizar_caducidad_diaria(session=session)
     count_statement = select(func.count()).select_from(Alerta)
     restante = crud.restante_por_lote()
     # outerjoin: las alertas de stock mínimo no tienen lote
