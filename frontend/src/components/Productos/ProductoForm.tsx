@@ -44,11 +44,13 @@ import type { DialogoControlado } from "@/hooks/useDialogosDeMenu"
 import { handleError } from "@/utils"
 
 // La comparte el diálogo de categorías: una categoría nueva aparece enseguida en
-// el selector de este formulario
+// el selector de este formulario (Categorias y CargaInicial invalidan la clave).
+// 5 minutos de vigencia evitan repetir GET /categorias/ al cambiar de vista.
 export const categoriasQueryOptions = {
   queryKey: ["categorias"],
   queryFn: async () =>
     (await CategoriasService.readCategorias({ query: { limit: 1000 } })).data,
+  staleTime: 5 * 60 * 1000,
 }
 
 const formSchema = z.object({

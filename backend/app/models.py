@@ -336,4 +336,8 @@ class ResumenProducto(SQLModel):
 class ResumenPublic(SQLModel):
     desde: datetime
     hasta: datetime
+    # Cantidad de movimientos de entrada y de salida en [desde, hasta), ajustes
+    # incluidos: ahorra dos peticiones aparte a /transacciones desde Informes
+    entradas: int
+    salidas: int
     data: list[ResumenProducto]

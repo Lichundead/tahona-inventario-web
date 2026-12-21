@@ -435,6 +435,14 @@ export type ResumenPublic = {
      */
     hasta: string;
     /**
+     * Entradas
+     */
+    entradas: number;
+    /**
+     * Salidas
+     */
+    salidas: number;
+    /**
      * Data
      */
     data: Array<ResumenProducto>;

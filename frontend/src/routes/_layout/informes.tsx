@@ -1,13 +1,13 @@
 import {
   useMutation,
   useQueryClient,
-  useSuspenseQueries,
+  useSuspenseQuery,
 } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { FileSpreadsheet, FileText } from "lucide-react"
 import { Suspense, useState } from "react"
 
-import { InformesService, TransaccionesService } from "@/client"
+import { InformesService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
 import { columns, valorFinal, valorMermas } from "@/components/Informes/columns"
 import {
@@ -72,30 +72,14 @@ function Total({
 
 function Resumen({ periodo }: { periodo: string }) {
   const { desde, hasta } = limites(periodo)
-  // Cuántos movimientos hubo de cada tipo: solo hace falta el count
-  const contar = (tipo: "entrada" | "salida") => ({
-    queryKey: ["transacciones", "count", tipo, desde, hasta],
+  // Una sola petición trae el resumen por producto y los conteos de entradas y
+  // salidas del periodo (ajustes incluidos)
+  const { data: resumen } = useSuspenseQuery({
+    queryKey: ["informes", "resumen", desde, hasta],
     queryFn: async () =>
-      (
-        await TransaccionesService.readTransacciones({
-          query: { tipo, desde, hasta, limit: 1 },
-        })
-      ).data.count,
+      (await InformesService.readResumen({ query: { desde, hasta } })).data,
   })
-  // Las tres peticiones salen a la vez, no una tras otra
-  const [{ data: resumen }, { data: entradas }, { data: salidas }] =
-    useSuspenseQueries({
-      queries: [
-        {
-          queryKey: ["informes", "resumen", desde, hasta],
-          queryFn: async () =>
-            (await InformesService.readResumen({ query: { desde, hasta } }))
-              .data,
-        },
-        contar("entrada"),
-        contar("salida"),
-      ],
-    })
+  const { entradas, salidas } = resumen
   const valorCierre = resumen.data.reduce((s, r) => s + valorFinal(r), 0)
   const valorBotado = resumen.data.reduce((s, r) => s + valorMermas(r), 0)
   const conMerma = resumen.data.filter((p) => p.mermas).length
