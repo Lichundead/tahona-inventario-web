@@ -20,13 +20,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Si los tests fallan no se migra ni se despliega
+  # Si los tests o las auditorías fallan no se migra ni se despliega
   tests:
     uses: ./.github/workflows/test-backend.yml
   e2e:
     uses: ./.github/workflows/playwright.yml
+  audit-frontend:
+    uses: ./.github/workflows/audit-frontend.yml
+  audit-backend:
+    uses: ./.github/workflows/audit-backend.yml
   deploy:
-    needs: [tests, e2e]
+    needs: [tests, e2e, audit-frontend, audit-backend]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
