@@ -52,21 +52,29 @@ def read_transacciones(
     if hasta is not None:
         filtros.append(col(Transaccion.fecha) < hasta)
 
-    count = session.exec(
-        select(func.count()).select_from(Transaccion).where(*filtros)
-    ).one()
     filas = session.exec(
-        select(Transaccion, User)
+        select(Transaccion, User, func.count().over())
         .join(User)
         .where(*filtros)
         .order_by(col(Transaccion.fecha).desc())
         .offset(skip)
         .limit(limit)
     ).all()
+    count = (
+        int(filas[0][2])
+        if filas
+        else (
+            session.exec(
+                select(func.count()).select_from(Transaccion).where(*filtros)
+            ).one()
+            if skip
+            else 0
+        )
+    )
     return TransaccionesPublic(
         data=[
             TransaccionPublic.model_validate(t, update={"usuario": u.autor})
-            for t, u in filas
+            for t, u, _ in filas
         ],
         count=count,
     )

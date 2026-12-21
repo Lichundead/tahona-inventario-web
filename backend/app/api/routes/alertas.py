@@ -62,11 +62,18 @@ def read_alertas(
     if estado:
         count_statement = count_statement.where(Alerta.estado == estado)
         statement = statement.where(Alerta.estado == estado)
-    count = session.exec(count_statement).one()
     statement = (
         statement.order_by(col(Alerta.fecha_generacion).desc())
         .offset(skip)
         .limit(limit)
+    )
+    filas = session.exec(statement).all()
+    # Si la página no llenó el límite (p. ej. limit=1000 en el dashboard), ya
+    # sabemos el total exacto sin otra consulta ni función ventana sobre restante
+    count = (
+        skip + len(filas)
+        if len(filas) < limit and (skip == 0 or filas)
+        else session.exec(count_statement).one()
     )
     data = [
         AlertaPublic.model_validate(
@@ -77,7 +84,7 @@ def read_alertas(
                 "lote_restante": queda,
             },
         )
-        for a, vence, cantidad, queda in session.exec(statement).all()
+        for a, vence, cantidad, queda in filas
     ]
     return AlertasPublic(data=data, count=count)
 

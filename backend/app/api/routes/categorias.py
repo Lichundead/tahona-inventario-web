@@ -36,11 +36,15 @@ def read_categorias(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> 
     """
     Lista las categorías, ordenadas por nombre.
     """
-    count = session.exec(select(func.count()).select_from(Categoria)).one()
     statement = (
         select(Categoria).order_by(col(Categoria.nombre)).offset(skip).limit(limit)
     )
     categorias = session.exec(statement).all()
+    count = (
+        skip + len(categorias)
+        if len(categorias) < limit and (skip == 0 or categorias)
+        else session.exec(select(func.count()).select_from(Categoria)).one()
+    )
     return CategoriasPublic(
         data=[CategoriaPublic.model_validate(c) for c in categorias], count=count
     )

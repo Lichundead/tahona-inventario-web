@@ -58,13 +58,15 @@ def read_users(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> Any:
     Retrieve users.
     """
 
-    count_statement = select(func.count()).select_from(User)
-    count = session.exec(count_statement).one()
-
     statement = (
         select(User).order_by(col(User.created_at).desc()).offset(skip).limit(limit)
     )
     users = session.exec(statement).all()
+    count = (
+        skip + len(users)
+        if len(users) < limit and (skip == 0 or users)
+        else session.exec(select(func.count()).select_from(User)).one()
+    )
 
     users_public = [UserPublic.model_validate(user) for user in users]
     return UsersPublic(data=users_public, count=count)

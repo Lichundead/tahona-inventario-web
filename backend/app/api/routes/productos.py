@@ -62,9 +62,8 @@ def read_productos(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> A
     eliminado_en), porque los historiales muestran sus nombres. Quien muestra el
     catálogo los filtra.
     """
-    count = session.exec(select(func.count()).select_from(Producto)).one()
-    # Una sola consulta: los productos unidos a la subconsulta de stock. Con
-    # outerjoin y coalesce, un producto sin movimientos sale con stock 0
+    # Una sola consulta cuando el catálogo cabe en la página (el frontend pide
+    # limit=1000): se ahorra SELECT count(*) sin añadir una función ventana
     stock = crud.stock_por_producto()
     statement = (
         select(Producto, func.coalesce(stock.c.stock, 0))
@@ -73,9 +72,15 @@ def read_productos(session: SessionDep, skip: Skip = 0, limit: Limit = 100) -> A
         .offset(skip)
         .limit(limit)
     )
+    filas = session.exec(statement).all()
+    count = (
+        skip + len(filas)
+        if len(filas) < limit and (skip == 0 or filas)
+        else session.exec(select(func.count()).select_from(Producto)).one()
+    )
     data = [
         ProductoPublic.model_validate(producto, update={"stock": s})
-        for producto, s in session.exec(statement).all()
+        for producto, s in filas
     ]
     return ProductosPublic(data=data, count=count)
 
