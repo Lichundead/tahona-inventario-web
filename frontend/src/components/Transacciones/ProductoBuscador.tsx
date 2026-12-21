@@ -10,8 +10,8 @@ import {
 } from "react"
 
 import type { ProductoPublic } from "@/client"
-import { categoriasQueryOptions } from "@/components/Productos/ProductoForm"
 import { Input } from "@/components/ui/input"
+import { categoriasQueryOptions } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 // Sin tildes ni mayúsculas: "azucar" encuentra "AZÚCAR"

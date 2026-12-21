@@ -2,7 +2,6 @@ import { useSuspenseQueries } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { Plus, Search } from "lucide-react"
 import { Suspense, useState } from "react"
-import { z } from "zod"
 
 import { DataTable } from "@/components/Common/DataTable"
 import Categorias from "@/components/Productos/Categorias"
@@ -13,10 +12,7 @@ import {
   stockBajo,
   valor,
 } from "@/components/Productos/columns"
-import ProductoForm, {
-  categoriasQueryOptions,
-} from "@/components/Productos/ProductoForm"
-import { productosQueryOptions } from "@/components/Transacciones/TransaccionForm"
+import ProductoForm from "@/components/Productos/ProductoForm"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -28,16 +24,16 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import useAuth from "@/hooks/useAuth"
+import {
+  busquedaProductos,
+  categoriasQueryOptions,
+  productosQueryOptions,
+} from "@/lib/queries"
 import { cn } from "@/lib/utils"
-
-// ?estado=bajo abre la lista filtrada, p. ej. desde el dashboard
-const busqueda = z.object({
-  estado: z.enum(["bajo"]).optional().catch(undefined),
-})
 
 export const Route = createFileRoute("/_layout/productos")({
   component: Productos,
-  validateSearch: busqueda,
+  validateSearch: busquedaProductos,
   head: () => ({
     meta: [
       {

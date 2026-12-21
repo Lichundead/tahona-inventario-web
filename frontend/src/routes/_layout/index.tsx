@@ -7,12 +7,11 @@ import { AlertasService, InformesService, TransaccionesService } from "@/client"
 import { ListaLotes, Panel, TablaReponer } from "@/components/Dashboard/Alertas"
 import { hoy, limites } from "@/components/Informes/periodo"
 import { pesos, valor as valorProducto } from "@/components/Productos/columns"
-import { categoriasQueryOptions } from "@/components/Productos/ProductoForm"
 import { cantidadConSigno, horaCorta } from "@/components/Transacciones/formato"
-import { productosQueryOptions } from "@/components/Transacciones/TransaccionForm"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { categoriasQueryOptions, productosQueryOptions } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/")({

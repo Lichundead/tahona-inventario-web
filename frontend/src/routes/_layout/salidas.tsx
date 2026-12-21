@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import TransaccionForm, {
-  busquedaMovimiento,
-} from "@/components/Transacciones/TransaccionForm"
+import TransaccionForm from "@/components/Transacciones/TransaccionForm"
+import { busquedaMovimiento } from "@/lib/queries"
 
 export const Route = createFileRoute("/_layout/salidas")({
   component: Salidas,

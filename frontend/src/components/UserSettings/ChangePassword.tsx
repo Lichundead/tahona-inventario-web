@@ -1,8 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation } from "@tanstack/react-query"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
-
 import { type UpdatePassword, UsersService } from "@/client"
 import {
   Form,
@@ -16,6 +14,7 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { z } from "@/lib/zod"
 import { handleError } from "@/utils"
 
 const formSchema = z

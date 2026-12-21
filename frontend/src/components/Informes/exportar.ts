@@ -7,8 +7,7 @@ import {
   type TransaccionPublic,
 } from "@/client"
 import { pesos } from "@/components/Productos/columns"
-import { categoriasQueryOptions } from "@/components/Productos/ProductoForm"
-import { productosQueryOptions } from "@/components/Transacciones/TransaccionForm"
+import { categoriasQueryOptions, productosQueryOptions } from "@/lib/queries"
 import logoUrl from "/assets/images/tahona-logo.webp"
 import { valorFinal, valorMermas } from "./columns"
 import { etiqueta, hoy, limites, mesActual } from "./periodo"

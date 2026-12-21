@@ -2,13 +2,8 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useState } from "react"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
 
-import {
-  CategoriasService,
-  type ProductoPublic,
-  ProductosService,
-} from "@/client"
+import { type ProductoPublic, ProductosService } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -41,17 +36,11 @@ import {
 } from "@/components/ui/select"
 import useCustomToast from "@/hooks/useCustomToast"
 import type { DialogoControlado } from "@/hooks/useDialogosDeMenu"
+import { categoriasQueryOptions } from "@/lib/queries"
+import { z } from "@/lib/zod"
 import { handleError } from "@/utils"
 
-// La comparte el diálogo de categorías: una categoría nueva aparece enseguida en
-// el selector de este formulario (Categorias y CargaInicial invalidan la clave).
-// 5 minutos de vigencia evitan repetir GET /categorias/ al cambiar de vista.
-export const categoriasQueryOptions = {
-  queryKey: ["categorias"],
-  queryFn: async () =>
-    (await CategoriasService.readCategorias({ query: { limit: 1000 } })).data,
-  staleTime: 5 * 60 * 1000,
-}
+export { categoriasQueryOptions }
 
 const formSchema = z.object({
   nombre: z.string().trim().min(1, { message: "Indica el nombre" }).max(255),
