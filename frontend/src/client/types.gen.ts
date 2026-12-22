@@ -1648,6 +1648,44 @@ export type informesReadResumenResponses = {
 
 export type informesReadResumenResponse = informesReadResumenResponses[keyof informesReadResumenResponses];
 
+export type informesReadDiasData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Desde
+         */
+        desde: string;
+        /**
+         * Hasta
+         */
+        hasta: string;
+    };
+    url: '/api/v1/informes/dias';
+};
+
+export type informesReadDiasErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type informesReadDiasError = informesReadDiasErrors[keyof informesReadDiasErrors];
+
+export type informesReadDiasResponses = {
+    /**
+     * Response Informes-Read Dias
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: number;
+    };
+};
+
+export type informesReadDiasResponse = informesReadDiasResponses[keyof informesReadDiasResponses];
+
 export type privateCreateUserData = {
     body: PrivateUserCreate;
     path?: never;

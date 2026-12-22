@@ -1,10 +1,10 @@
 // A periodo is "YYYY-MM-DD" (a day) or "YYYY-MM" (a month), in local time
 const pad = (n: number) => String(n).padStart(2, "0")
 
-export const hoy = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+export const aFecha = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+
+export const hoy = () => aFecha(new Date())
 
 export const mesActual = () => hoy().slice(0, 7)
 

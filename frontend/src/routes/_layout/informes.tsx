@@ -24,8 +24,8 @@ import {
   mesActual,
   ultimosMeses,
 } from "@/components/Informes/periodo"
+import { SelectorDia } from "@/components/Informes/SelectorDia"
 import { pesos } from "@/components/Productos/formato"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import {
@@ -201,15 +201,7 @@ function Informes() {
           <TabsTrigger value="mes">Mes</TabsTrigger>
         </TabsList>
         <TabsContent value="dia" className="flex flex-col gap-2">
-          <Label htmlFor="informe-dia">Fecha</Label>
-          <Input
-            id="informe-dia"
-            type="date"
-            className="w-fit"
-            max={hoy()}
-            value={dia}
-            onChange={(e) => setDia(e.target.value)}
-          />
+          <SelectorDia dia={dia} onChange={setDia} />
         </TabsContent>
         <TabsContent value="mes" className="flex flex-col gap-2">
           <Label htmlFor="informe-mes">Mes</Label>

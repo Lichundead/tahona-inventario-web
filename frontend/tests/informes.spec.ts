@@ -28,6 +28,13 @@ for (const timezoneId of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
       const row = await findRow(page, producto.nombre)
       await expect(row.getByRole("cell")).toHaveText(fila)
 
+      // El calendario marca hoy con sus movimientos
+      await page.getByRole("button", { name: "Abrir calendario" }).click()
+      await expect(page.locator("[aria-current=date]")).toHaveAccessibleName(
+        /, [1-9]\d* movimientos?$/,
+      )
+      await page.keyboard.press("Escape")
+
       await page.getByRole("tab", { name: "Mes" }).click()
       await expect(
         (await findRow(page, producto.nombre)).getByRole("cell"),
@@ -104,6 +111,47 @@ test("Descarga el resumen de un día en PDF", async ({ page, request }) => {
   expect((await download).suggestedFilename()).toBe(
     "informe-diario-2026-11-18.pdf",
   )
+})
+
+test("El calendario de Informes se usa como el nativo", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 2, 12))
+  await page.goto("/informes")
+  const fecha = page.getByLabel("Fecha")
+  const abrir = page.getByRole("button", { name: "Abrir calendario" })
+  const calendario = page.getByRole("dialog", { name: "Calendario" })
+  const dia = (nombre: string) =>
+    calendario.getByRole("button", { name: new RegExp(`^${nombre}`) })
+
+  // El foco empieza en el día elegido, las flechas pasan de mes y Enter elige
+  await abrir.click()
+  await expect(dia("2 de diciembre de 2026")).toBeFocused()
+  await expect(dia("3 de diciembre de 2026")).toBeDisabled()
+  await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("ArrowLeft")
+  await expect(dia("30 de noviembre de 2026")).toBeFocused()
+  await expect(calendario.getByRole("combobox")).toHaveValue("2026-11")
+  await page.keyboard.press("Enter")
+  await expect(calendario).toBeHidden()
+  await expect(abrir).toBeFocused()
+  await expect(fecha).toHaveValue("2026-11-30")
+
+  // También se abre con el teclado desde el campo, y Escape vuelve a él
+  await fecha.press("Alt+ArrowDown")
+  await expect(dia("30 de noviembre de 2026")).toBeFocused()
+  await page.keyboard.press("PageDown")
+  await expect(dia("2 de diciembre de 2026")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(calendario).toBeHidden()
+  await expect(fecha).toBeFocused()
+  await expect(fecha).toHaveValue("2026-11-30")
+
+  await abrir.click()
+  await calendario.getByRole("button", { name: "Borrar" }).click()
+  await expect(fecha).toHaveValue("")
+  await expect(page.getByText("Elige una fecha.")).toBeVisible()
+  await abrir.click()
+  await calendario.getByRole("button", { name: "Hoy" }).click()
+  await expect(fecha).toHaveValue("2026-12-02")
 })
 
 test("Informes no pide /transacciones al cargar y la navegación reutiliza el usuario", async ({

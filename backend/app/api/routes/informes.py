@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime
+from sqlalchemy import extract
 from sqlmodel import case, col, func, or_, select
 
 from app import crud
@@ -134,3 +135,23 @@ def read_resumen(
         salidas=total_salidas,
         data=data,
     )
+
+
+@router.get("/dias", response_model=dict[int, int])
+def read_dias(session: SessionDep, desde: AwareDatetime, hasta: AwareDatetime) -> Any:
+    """
+    How many movements, ajustes included, each day of [desde, hasta) had. Day 0
+    starts at `desde`, so the server needs no time zone. Empty days are left out.
+    """
+    # shortcut: días de 24 h; tras un cambio de hora, el resto del periodo se corre
+    # una hora (en Colombia no hay). Si la app se usa en un país así, recibir la zona y agrupar por fecha
+    fecha = col(Transaccion.fecha)
+    dia = func.floor(extract("epoch", fecha - desde) / 86400).label("dia")
+    filas = session.exec(
+        select(dia, func.count())
+        .where(fecha >= desde, fecha < hasta)
+        # Por nombre: con la expresión, sus parámetros irían repetidos y Postgres
+        # no la reconocería como la misma del SELECT
+        .group_by("dia")
+    ).all()
+    return dict(filas)

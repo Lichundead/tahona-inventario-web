@@ -156,6 +156,29 @@ def test_limites_en_hora_local(
     assert (fila["stock_inicial"], fila["salidas"], fila["stock_final"]) == (4, 1, 3)
 
 
+def test_dias_cuenta_los_movimientos_de_cada_dia_local(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    # A month no other test writes to: the counts are of every producto
+    desde = datetime.fromisoformat("2001-03-01T00:00:00-05:00")
+    hasta = datetime.fromisoformat("2001-04-01T00:00:00-05:00")
+    p = create_random_producto(db)
+    mover(db, p, ENTRADA, 9, desde - timedelta(seconds=1))  # before
+    mover(db, p, ENTRADA, 9, desde)
+    # 20:00 at UTC-5 is already the next day in UTC
+    mover(db, p, SALIDA, 1, desde + timedelta(hours=20))
+    mover(db, p, SALIDA, 1, desde + timedelta(hours=21), es_ajuste=True)
+    mover(db, p, SALIDA, 1, hasta - timedelta(seconds=1))
+    mover(db, p, SALIDA, 1, hasta)  # after
+
+    url = f"{API}/informes/dias"
+    params = {"desde": desde.isoformat(), "hasta": hasta.isoformat()}
+    r = client.get(url, headers=normal_user_token_headers, params=params)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"0": 3, "30": 1}
+    assert client.get(url, params=params).status_code == 401
+
+
 def test_productos_sin_movimientos_en_el_periodo(
     client: TestClient, normal_user_token_headers: dict[str, str], db: Session
 ) -> None:
