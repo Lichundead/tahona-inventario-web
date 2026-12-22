@@ -87,6 +87,15 @@ test("Registra una entrada y actualiza el stock", async ({ page, request }) => {
   await expect(await findRow(page, producto.nombre)).toContainText("7 unidad")
 })
 
+test("Sin producto elegido, el error lleva el foco a su campo", async ({
+  page,
+}) => {
+  await page.goto("/entradas")
+  await page.getByRole("button", { name: "Registrar entrada" }).click()
+  await expect(page.getByText("Selecciona un producto")).toBeVisible()
+  await expect(page.getByRole("combobox", { name: "Producto" })).toBeFocused()
+})
+
 test("Pide la fecha de vencimiento si el producto la exige", async ({
   page,
   request,
@@ -98,6 +107,7 @@ test("Pide la fecha de vencimiento si el producto la exige", async ({
   await page.getByLabel("Cantidad").fill("3")
   await page.getByRole("button", { name: "Registrar entrada" }).click()
   await expect(page.getByText("Indica la fecha de vencimiento")).toBeVisible()
+  await expect(page.getByLabel("Fecha de vencimiento")).toBeFocused()
 
   await page.getByLabel("Fecha de vencimiento").fill("2030-01-15")
   await page.getByRole("button", { name: "Registrar entrada" }).click()

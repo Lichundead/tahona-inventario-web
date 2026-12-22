@@ -86,7 +86,7 @@ function Login() {
           </div>
 
           {loginMutation.error && (
-            // En oscuro destructive no llega a 4.5:1 como texto: va de relleno
+            // En oscuro va de relleno, para que destaque más que como texto
             <Alert
               variant="destructive"
               className="border-transparent bg-destructive/10 dark:bg-destructive dark:text-destructive-foreground dark:*:data-[slot=alert-description]:text-destructive-foreground"

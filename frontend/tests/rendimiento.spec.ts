@@ -18,7 +18,7 @@ test("El dashboard descarga menos de 225 KiB de JavaScript (gzip)", async ({
 
   // En local las pruebas usan Vite sin compilar; el CI usa el frontend compilado
   test.skip(
-    (await page.locator('script[src^="/assets/"]').count()) === 0,
+    (await page.locator('script[src^="/assets/index-"]').count()) === 0,
     "Frontend sin compilar",
   )
 

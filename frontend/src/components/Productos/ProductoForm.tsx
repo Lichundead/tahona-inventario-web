@@ -158,7 +158,7 @@ const ProductoForm = ({
                     </FormLabel>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger ref={field.ref} className="w-full">
                           <SelectValue placeholder="Elige una categoría" />
                         </SelectTrigger>
                       </FormControl>

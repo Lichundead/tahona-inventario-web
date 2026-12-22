@@ -87,6 +87,22 @@ test.describe("Gestión de productos (superusuario)", () => {
     await expect(page.getByLabel("Precio unitario")).toHaveValue("15000")
   })
 
+  test("En una pantalla baja se llega a Guardar y el error lleva el foco a su campo", async ({
+    page,
+  }) => {
+    // Teléfono en horizontal: el diálogo es más alto que la pantalla
+    await page.setViewportSize({ width: 667, height: 375 })
+    await page.goto("/productos")
+    await page.getByRole("button", { name: "Añadir producto" }).click()
+    await page.getByLabel("Nombre").fill("Sin categoría")
+    const guardar = page.getByRole("button", { name: "Guardar" })
+    await guardar.scrollIntoViewIfNeeded()
+    await expect(guardar).toBeInViewport({ ratio: 1 })
+
+    await guardar.click()
+    await expect(page.getByRole("dialog").getByRole("combobox")).toBeFocused()
+  })
+
   test("Edita el precio unitario de un producto", async ({ page, request }) => {
     const { producto } = await createProducto(request, {
       precio_unitario: 2500,

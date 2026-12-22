@@ -24,6 +24,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  /* Solo para text-destructive; bg-, border- y ring- siguen con --color-destructive */
+  --text-color-destructive: var(--destructive-text);
   --color-brand: var(--brand);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -44,6 +46,8 @@
 }
 
 :root {
+  /* Controles nativos (calendario, barras de desplazamiento) según el tema */
+  color-scheme: light;
   --radius: 0.625rem;
   /* Tahona Pastelería design system (tokens.css): brand chocolate #491a15 and red #fc301c */
   --background: #faf8f4;
@@ -62,6 +66,7 @@
   --accent: #efe7dc;
   --accent-foreground: var(--foreground);
   --destructive: #b42318;
+  --destructive-text: var(--destructive);
   --destructive-foreground: #fdf8f3;
   --border: #e7e0d5;
   --input: #958270;
@@ -82,6 +87,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #1b1715;
   --foreground: #f2ece4;
   --card: #25201d;
@@ -98,6 +104,8 @@
   --accent: #3a312c;
   --accent-foreground: var(--foreground);
   --destructive: #c2362b;
+  /* Como texto, el rojo de relleno no llega a 4.5:1 sobre fondo oscuro */
+  --destructive-text: #f4a199;
   --destructive-foreground: #fdf8f3;
   --border: #3a322d;
   --input: #85766c;
