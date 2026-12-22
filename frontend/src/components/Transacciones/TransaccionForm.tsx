@@ -220,9 +220,11 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
 
   const onSubmit = async (data: FormData) => {
     if (pideFecha && !data.fecha_vencimiento) {
-      form.setError("fecha_vencimiento", {
-        message: "Indica la fecha de vencimiento",
-      })
+      form.setError(
+        "fecha_vencimiento",
+        { message: "Indica la fecha de vencimiento" },
+        { shouldFocus: true },
+      )
       return
     }
 
@@ -241,9 +243,13 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
         .catch(() => null)
       const stock = frescos?.data.find((p) => p.id === data.producto_id)?.stock
       if (stock !== undefined && data.cantidad > stock) {
-        form.setError("cantidad", {
-          message: `No hay stock suficiente para esta salida (quedan ${stock} ${unidad}).`,
-        })
+        form.setError(
+          "cantidad",
+          {
+            message: `No hay stock suficiente para esta salida (quedan ${stock} ${unidad}).`,
+          },
+          { shouldFocus: true },
+        )
         return
       }
     }
@@ -313,6 +319,8 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
                   </FormLabel>
                   <FormControl>
                     <ProductoBuscador
+                      // Para que el formulario le dé el foco si falta elegirlo
+                      ref={field.ref}
                       productos={activos}
                       value={field.value}
                       onChange={field.onChange}

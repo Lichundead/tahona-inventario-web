@@ -36,6 +36,21 @@ for (const timezoneId of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
   })
 }
 
+test("El selector de mes empieza en el primer mes de la app", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2027, 1, 15))
+  await page.goto("/informes")
+  await page.getByRole("tab", { name: "Mes" }).click()
+  await page.getByRole("combobox", { name: "Mes" }).click()
+  await expect(page.getByRole("option")).toHaveText([
+    "febrero de 2027",
+    "enero de 2027",
+    "diciembre de 2026",
+    "noviembre de 2026",
+  ])
+})
+
 test("Muestra el valor final y el valor al cierre", async ({
   page,
   request,

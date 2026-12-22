@@ -208,7 +208,8 @@ function Informes() {
             <SelectTrigger id="informe-mes" className="w-fit min-w-48">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            {/* Unos 8 meses a la vista; el resto, con scroll dentro de la lista */}
+            <SelectContent className="max-h-[min(18rem,var(--radix-select-content-available-height))]">
               {ultimosMeses().map((m) => (
                 <SelectItem key={m} value={m}>
                   {etiqueta(m)}

@@ -201,9 +201,30 @@ test("User can switch between theme modes", async ({ page }) => {
 
   await page.getByRole("radio", { name: "Oscuro" }).check()
   await expect(page.locator("html")).toHaveClass(/dark/)
+  // Los controles nativos (el calendario de las fechas) también cambian
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark")
 
   await page.getByRole("radio", { name: "Claro" }).check()
   await expect(page.locator("html")).toHaveClass(/light/)
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light")
+})
+
+test("El tema se aplica antes de que cargue la app", async ({ page }) => {
+  // Sin el bundle solo queda lo que pone el <head>
+  await page.route(/\/src\/main\.tsx|\/assets\/index-.*\.js/, (r) => r.abort())
+  const html = page.locator("html")
+
+  await page.goto("/login")
+  await expect(html).toHaveClass("dark")
+
+  await page.evaluate(() => localStorage.setItem("vite-ui-theme", "light"))
+  await page.reload()
+  await expect(html).toHaveClass("light")
+
+  await page.evaluate(() => localStorage.setItem("vite-ui-theme", "system"))
+  await page.emulateMedia({ colorScheme: "dark" })
+  await page.reload()
+  await expect(html).toHaveClass("dark")
 })
 
 test("Selected mode is preserved across sessions", async ({ page }) => {
