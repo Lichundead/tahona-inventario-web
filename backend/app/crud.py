@@ -82,7 +82,7 @@ def authenticate(*, session: Session, email: str, password: str) -> User | None:
         # Solo si la contraseña no cambió entretanto: si no, se pisaría la nueva
         # con el hash de la vieja. Y entonces no se entra, porque el token iría
         # firmado con la contraseña nueva (security.clave_de)
-        session.execute(
+        session.exec(
             update(User)
             .where(
                 col(User.id) == db_user.id,

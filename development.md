@@ -146,3 +146,5 @@ uv run prek install -f
 ```
 
 Si prek cambia algún archivo, vuelve a añadirlo con `git add` y repite el commit. Para revisar todo el proyecto sin hacer commit: `uv run prek run --all-files`.
+
+El workflow `lint.yml` corre lo mismo en cada PR y comprueba además que `frontend/src/client/` coincide con la API.
