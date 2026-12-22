@@ -22,13 +22,13 @@ concurrency:
 jobs:
   # Si los tests o las auditorías fallan no se migra ni se despliega
   tests:
-    uses: ./.github/workflows/test-backend.yml
+    uses: $/.github/workflows/test-backend.yml
   e2e:
-    uses: ./.github/workflows/playwright.yml
+    uses: $/.github/workflows/playwright.yml
   audit-frontend:
-    uses: ./.github/workflows/audit-frontend.yml
+    uses: $/.github/workflows/audit-frontend.yml
   audit-backend:
-    uses: ./.github/workflows/audit-backend.yml
+    uses: $/.github/workflows/audit-backend.yml
   deploy:
     needs: [tests, e2e, audit-frontend, audit-backend]
     runs-on: ubuntu-latest
@@ -78,7 +78,17 @@ jobs:
           FIRST_SUPERUSER: ${{ vars.FIRST_SUPERUSER }}
           FIRST_SUPERUSER_PASSWORD: ${{ secrets.FIRST_SUPERUSER_PASSWORD }}
       - name: Deploy to FastAPI Cloud
-        run: uv run fastapi deploy
+        run: |
+          set -o pipefail
+          uv run fastapi deploy | tee "$RUNNER_TEMP/deploy.log"
         env:
           FASTAPI_CLOUD_TOKEN: ${{ secrets.FASTAPI_CLOUD_TOKEN }}
           FASTAPI_CLOUD_APP_ID: ${{ secrets.FASTAPI_CLOUD_APP_ID }}
+      # Contra la URL que imprime el despliegue: Cloudflare no deja pasar a los
+      # runners de GitHub por el dominio propio. Si el frontend no se subió, / da 404
+      - name: Check the app is up
+        run: |
+          url="$(grep -oE 'https://[a-z0-9-]+\.fastapicloud\.dev' "$RUNNER_TEMP/deploy.log" | tail -n 1)"
+          test -n "$url"
+          curl -fsS --retry 5 --retry-all-errors "$url/api/v1/utils/health-check/"
+          curl -fsS --retry 5 --retry-all-errors -o /dev/null "$url/"
