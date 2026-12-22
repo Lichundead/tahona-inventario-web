@@ -5,8 +5,6 @@ import {
   redirect,
 } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
-
 import type { Body_login_login_access_token as AccessToken } from "@/client"
 import { AuthLayout } from "@/components/Common/AuthLayout"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -22,6 +20,7 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import { z } from "@/lib/zod"
 import { extractErrorMessage } from "@/utils"
 
 const formSchema = z.object({
@@ -31,8 +30,6 @@ const formSchema = z.object({
     .min(1, { message: "Ingresa la contraseña" })
     .min(8, { message: "La contraseña debe tener al menos 8 caracteres" }),
 }) satisfies z.ZodType<AccessToken>
-
-type FormData = z.infer<typeof formSchema>
 
 export const Route = createFileRoute("/login")({
   component: Login,
@@ -53,6 +50,9 @@ export const Route = createFileRoute("/login")({
 })
 
 function Login() {
+  // Dentro del componente: a nivel de módulo, el divisor de rutas deja el esquema
+  // (y con él Zod) en el chunk inicial
+  type FormData = z.infer<typeof formSchema>
   const { loginMutation } = useAuth()
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),

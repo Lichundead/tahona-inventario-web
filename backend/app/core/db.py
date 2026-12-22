@@ -4,7 +4,17 @@ from app import crud
 from app.core.config import settings
 from app.models import User, UserCreate
 
-engine = create_engine(str(settings.DATABASE_URL), pool_pre_ping=True)
+# El dashboard lanza 6 peticiones a la vez (/users/me + 5 consultas). Con el
+# pool_size=5 por defecto, la 6.ª abría y cerraba una conexión TLS extra contra
+# Neon en cada visita. Con 8 caben las 6 calientes y el tope por réplica baja de
+# 15 (5+10) a 12 (8+4). Sin pool_recycle: cerraría conexiones sanas por su edad, y
+# de las que Neon corta por inactividad ya se ocupa pool_pre_ping.
+engine = create_engine(
+    str(settings.DATABASE_URL),
+    pool_pre_ping=True,
+    pool_size=8,
+    max_overflow=4,
+)
 
 
 # make sure all SQLModel models are imported (app.models) before initializing DB
@@ -13,6 +23,7 @@ engine = create_engine(str(settings.DATABASE_URL), pool_pre_ping=True)
 
 
 def init_db(session: Session) -> None:
+    crud.limpiar_cache_caducidad()
     # Tables should be created with Alembic migrations
     # But if you don't want to use migrations, create
     # the tables un-commenting the next lines

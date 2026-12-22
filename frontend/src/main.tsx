@@ -1,4 +1,3 @@
-import "./zod-config"
 import {
   MutationCache,
   QueryCache,
@@ -29,6 +28,7 @@ client.setConfig({
 const handleApiError = (error: Error) => {
   if (error instanceof AxiosError && error.response?.status === 401) {
     localStorage.removeItem("access_token")
+    queryClient.clear()
     window.location.href = "/login"
   }
 }

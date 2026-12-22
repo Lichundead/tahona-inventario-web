@@ -80,6 +80,18 @@ def test_resumen_cuadra_con_el_stock(
     assert fila["stock_minimo"] == p.stock_minimo
     assert fila["precio_unitario"] == 2500
 
+    # El cuerpo también incluye cuántos movimientos de entrada y de salida hubo
+    # en el periodo (ajustes incluidos), igual que contar /transacciones por tipo
+    cuerpo = client.get(
+        f"{API}/informes/resumen",
+        headers=h,
+        params={
+            "desde": DIA.isoformat(),
+            "hasta": (DIA + timedelta(days=1)).isoformat(),
+        },
+    ).json()
+    assert (cuerpo["entradas"], cuerpo["salidas"]) == (1, 2)
+
     hasta_hoy = resumen(client, h, p.id, DIA, datetime.now(UTC) + timedelta(minutes=1))
     r = client.get(f"{API}/productos/{p.id}", headers=h)
     assert hasta_hoy["stock_final"] == r.json()["stock"] == 18

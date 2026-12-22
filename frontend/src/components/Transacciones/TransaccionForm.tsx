@@ -1,14 +1,13 @@
-﻿import { zodResolver } from "@hookform/resolvers/zod"
+import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
 
 import {
   ProductosService,
   type TipoTransaccion,
   TransaccionesService,
 } from "@/client"
-import { pesos } from "@/components/Productos/columns"
+import { pesos } from "@/components/Productos/formato"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -24,17 +23,14 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useAuth from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { productosQueryOptions } from "@/lib/queries"
 import { cn } from "@/lib/utils"
+import { z } from "@/lib/zod"
 import { handleError } from "@/utils"
 import { cantidadConSigno, fechaCorta, fechaMovimiento } from "./formato"
 import ProductoBuscador from "./ProductoBuscador"
 
-// Misma clave que la página de productos y el dashboard, así comparten la caché
-export const productosQueryOptions = {
-  queryKey: ["productos"],
-  queryFn: async () =>
-    (await ProductosService.readProductos({ query: { limit: 1000 } })).data,
-}
+export { productosQueryOptions }
 
 // Validación en el navegador antes de enviar. El backend vuelve a validar todo
 const formSchema = z.object({
@@ -199,6 +195,7 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
       queryClient.invalidateQueries({ queryKey: ["productos"] })
       queryClient.invalidateQueries({ queryKey: ["transacciones"] })
       queryClient.invalidateQueries({ queryKey: ["alertas"] })
+      queryClient.invalidateQueries({ queryKey: ["informes"] })
     },
   })
 
@@ -653,8 +650,3 @@ function EstadoStock({ stock, minimo }: { stock: number; minimo: number }) {
 }
 
 export default TransaccionForm
-
-// ?producto=<id> en /entradas y /salidas elige el producto al llegar
-export const busquedaMovimiento = z.object({
-  producto: z.string().optional().catch(undefined),
-})

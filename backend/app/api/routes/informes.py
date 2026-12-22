@@ -61,6 +61,10 @@ def read_resumen(
                 cantidad,
             ).label("mermas"),
             suma(en_periodo & ajuste, crud._cantidad_con_signo()).label("ajustes"),
+            suma(en_periodo & (tipo == TipoTransaccion.entrada), 1).label(
+                "mov_entradas"
+            ),
+            suma(en_periodo & (tipo == TipoTransaccion.salida), 1).label("mov_salidas"),
         )
         .where(fecha < hasta)
         .group_by(col(Transaccion.producto_id))
@@ -74,6 +78,8 @@ def read_resumen(
             func.coalesce(movimientos.c.salidas, 0),
             func.coalesce(movimientos.c.mermas, 0),
             func.coalesce(movimientos.c.ajustes, 0),
+            func.coalesce(movimientos.c.mov_entradas, 0),
+            func.coalesce(movimientos.c.mov_salidas, 0),
         )
         .outerjoin(movimientos, col(Producto.id) == movimientos.c.producto_id)
         # Un producto eliminado sale en los periodos en que existía, no después
@@ -85,22 +91,41 @@ def read_resumen(
         )
         .order_by(col(Producto.nombre))
     )
-    data = [
-        ResumenProducto(
-            producto_id=producto.id,
-            nombre=producto.nombre,
-            unidad=producto.unidad,
-            stock_inicial=inicial,
-            entradas=entradas,
-            salidas=salidas,
-            mermas=mermas,
-            ajustes=ajustes,
-            stock_final=inicial + entradas - salidas + ajustes,
-            stock_minimo=producto.stock_minimo,
-            precio_unitario=producto.precio_unitario,
+    filas = session.exec(statement).all()
+    total_entradas = 0
+    total_salidas = 0
+    data: list[ResumenProducto] = []
+    for (
+        producto,
+        inicial,
+        entradas,
+        salidas,
+        mermas,
+        ajustes,
+        mov_entradas,
+        mov_salidas,
+    ) in filas:
+        total_entradas += int(mov_entradas)
+        total_salidas += int(mov_salidas)
+        data.append(
+            ResumenProducto(
+                producto_id=producto.id,
+                nombre=producto.nombre,
+                unidad=producto.unidad,
+                stock_inicial=inicial,
+                entradas=entradas,
+                salidas=salidas,
+                mermas=mermas,
+                ajustes=ajustes,
+                stock_final=inicial + entradas - salidas + ajustes,
+                stock_minimo=producto.stock_minimo,
+                precio_unitario=producto.precio_unitario,
+            )
         )
-        for producto, inicial, entradas, salidas, mermas, ajustes in session.exec(
-            statement
-        ).all()
-    ]
-    return ResumenPublic(desde=desde, hasta=hasta, data=data)
+    return ResumenPublic(
+        desde=desde,
+        hasta=hasta,
+        entradas=total_entradas,
+        salidas=total_salidas,
+        data=data,
+    )

@@ -7,8 +7,6 @@ import {
 } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
-
 import { LoginService } from "@/client"
 import { AuthLayout } from "@/components/Common/AuthLayout"
 import {
@@ -23,13 +21,12 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { z } from "@/lib/zod"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
   email: z.email({ message: "Correo electrónico no válido" }),
 })
-
-type FormData = z.infer<typeof formSchema>
 
 export const Route = createFileRoute("/recover-password")({
   component: RecoverPassword,
@@ -50,6 +47,9 @@ export const Route = createFileRoute("/recover-password")({
 })
 
 function RecoverPassword() {
+  // Dentro del componente: a nivel de módulo, el divisor de rutas deja el esquema
+  // (y con él Zod) en el chunk inicial
+  type FormData = z.infer<typeof formSchema>
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     defaultValues: {

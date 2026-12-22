@@ -52,9 +52,6 @@ def read_transacciones(
     if hasta is not None:
         filtros.append(col(Transaccion.fecha) < hasta)
 
-    count = session.exec(
-        select(func.count()).select_from(Transaccion).where(*filtros)
-    ).one()
     filas = session.exec(
         select(Transaccion, User)
         .join(User)
@@ -63,6 +60,15 @@ def read_transacciones(
         .offset(skip)
         .limit(limit)
     ).all()
+    # Como en los otros listados. No usar count(*) OVER(): recorre y ordena todo
+    # el historial en cada página en vez de leer las 100 últimas por el índice
+    count = (
+        skip + len(filas)
+        if len(filas) < limit and (skip == 0 or filas)
+        else session.exec(
+            select(func.count()).select_from(Transaccion).where(*filtros)
+        ).one()
+    )
     return TransaccionesPublic(
         data=[
             TransaccionPublic.model_validate(t, update={"usuario": u.autor})

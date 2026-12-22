@@ -282,6 +282,7 @@ function DarDeBaja({
       queryClient.invalidateQueries({ queryKey: ["productos"] })
       queryClient.invalidateQueries({ queryKey: ["transacciones"] })
       queryClient.invalidateQueries({ queryKey: ["alertas"] })
+      queryClient.invalidateQueries({ queryKey: ["informes"] })
     },
   })
 

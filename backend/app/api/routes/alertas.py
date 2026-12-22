@@ -43,10 +43,9 @@ def read_alertas(
     Lista las alertas, por defecto solo las activas. Con estado vacío devuelve
     todas.
     """
-    # Revisa las fechas de vencimiento antes de listar. Así el dashboard está al
-    # día sin una tarea programada que corra cada noche
-    crud.sincronizar_alertas_caducidad(session=session)
-    session.commit()
+    # Revisa las fechas de vencimiento una vez al día antes de listar. Así el
+    # dashboard está al día sin una tarea programada ni un COMMIT en cada lectura
+    crud.sincronizar_caducidad_diaria(session=session)
     count_statement = select(func.count()).select_from(Alerta)
     restante = crud.restante_por_lote()
     # outerjoin: las alertas de stock mínimo no tienen lote
@@ -63,11 +62,18 @@ def read_alertas(
     if estado:
         count_statement = count_statement.where(Alerta.estado == estado)
         statement = statement.where(Alerta.estado == estado)
-    count = session.exec(count_statement).one()
     statement = (
         statement.order_by(col(Alerta.fecha_generacion).desc())
         .offset(skip)
         .limit(limit)
+    )
+    filas = session.exec(statement).all()
+    # Si la página no llenó el límite (p. ej. limit=1000 en el dashboard), ya
+    # sabemos el total exacto sin otra consulta ni función ventana sobre restante
+    count = (
+        skip + len(filas)
+        if len(filas) < limit and (skip == 0 or filas)
+        else session.exec(count_statement).one()
     )
     data = [
         AlertaPublic.model_validate(
@@ -78,7 +84,7 @@ def read_alertas(
                 "lote_restante": queda,
             },
         )
-        for a, vence, cantidad, queda in session.exec(statement).all()
+        for a, vence, cantidad, queda in filas
     ]
     return AlertasPublic(data=data, count=count)
 

@@ -4,7 +4,6 @@ import { Pencil, Trash2 } from "lucide-react"
 import { type FormEvent, useState } from "react"
 
 import { type CategoriaPublic, CategoriasService } from "@/client"
-import { categoriasQueryOptions } from "@/components/Productos/ProductoForm"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -18,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
+import { categoriasQueryOptions } from "@/lib/queries"
 import { handleError } from "@/utils"
 
 // Diálogo para crear, renombrar y borrar categorías. Solo lo ve el superusuario
