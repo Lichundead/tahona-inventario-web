@@ -174,7 +174,7 @@ function ProductosTableContent() {
           </span>
         )}
         <span>
-          Valor en bodega:{" "}
+          Valor en bodega, al último precio:{" "}
           <span className="font-semibold tabular-nums">
             {pesos.format(total)}
           </span>

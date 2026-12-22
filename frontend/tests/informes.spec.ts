@@ -13,8 +13,7 @@ for (const timezoneId of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
     }) => {
       const { producto } = await createProducto(request, { entrada: 4 })
       const fila = [
-        producto.nombre,
-        "unidad",
+        `${producto.nombre}unidad`,
         "0",
         "4",
         "0",
@@ -22,6 +21,7 @@ for (const timezoneId of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
         "0",
         "4",
         "Sin precio",
+        "—",
       ]
 
       await page.goto("/informes")
@@ -62,7 +62,9 @@ test("Muestra el valor final y el valor al cierre", async ({
 
   await page.goto("/informes")
   const row = await findRow(page, producto.nombre)
-  await expect(row.getByRole("cell").last()).toHaveText("$ 10.000")
+  const celdas = row.getByRole("cell")
+  await expect(celdas.nth(-2)).toHaveText("$ 2.500Prom. $ 2.500")
+  await expect(celdas.last()).toHaveText("$ 10.000Prom. $ 10.000")
   await expect(page.getByText("Valor al cierre")).toBeVisible()
 })
 

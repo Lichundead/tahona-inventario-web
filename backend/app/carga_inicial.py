@@ -176,6 +176,7 @@ def _cargar(
             unidad=unidad,
             stock_minimo=stock_minimo,
             precio_unitario=precio_unitario,
+            precio_promedio=precio_unitario,
             alerta_caducidad=alerta,
             categoria_id=cat.id,
         )

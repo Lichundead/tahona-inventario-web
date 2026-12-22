@@ -454,6 +454,101 @@ def test_solo_una_salida_normal_puede_ser_merma(
     assert stock(client, h, p.id) == 4
 
 
+def precios(
+    client: TestClient, headers: dict[str, str], producto_id: uuid.UUID
+) -> tuple[int, int]:
+    p = client.get(f"{API}/productos/{producto_id}", headers=headers).json()
+    return p["precio_unitario"], p["precio_promedio"]
+
+
+def test_entrada_con_costo_cambia_el_ultimo_precio_y_el_promedio(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    # Cualquier usuario anota el costo, aunque no pueda editar el producto
+    h = normal_user_token_headers
+    p = create_random_producto(db, precio_unitario=100_000)
+    # Sin costo, los precios no cambian
+    assert mover(client, h, p.id, "entrada", 10).json()["costo_unitario"] is None
+    assert precios(client, h, p.id) == (100_000, 100_000)
+
+    r = mover(client, h, p.id, "entrada", 2, costo_unitario=130_000)
+    assert r.json()["costo_unitario"] == 130_000
+    # (10 × 100.000 + 2 × 130.000) / 12, no la mitad entre los dos precios
+    assert precios(client, h, p.id) == (130_000, 105_000)
+
+    # Una salida no los cambia; la siguiente entrada pesa sobre lo que queda y
+    # promedia con el promedio anterior, no con el último precio
+    assert mover(client, h, p.id, "salida", 11).status_code == 200
+    assert precios(client, h, p.id) == (130_000, 105_000)
+    mover(client, h, p.id, "entrada", 1, costo_unitario=105_001)
+    # 105.000,5 sube a 105.001, igual que la vista previa del formulario
+    assert precios(client, h, p.id) == (105_001, 105_001)
+
+
+def test_entrada_con_costo_sin_nada_que_promediar_toma_el_costo(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    h = normal_user_token_headers
+    # 0 significa «sin precio»: no entra al promedio como si costara $0
+    sin_precio = create_random_producto(db)
+    mover(client, h, sin_precio.id, "entrada", 10)
+    mover(client, h, sin_precio.id, "entrada", 2, costo_unitario=9_000)
+    assert precios(client, h, sin_precio.id) == (9_000, 9_000)
+    # Sin stock no queda nada del precio anterior
+    agotado = create_random_producto(db, precio_unitario=5_000)
+    mover(client, h, agotado.id, "entrada", 3, costo_unitario=8_000)
+    assert precios(client, h, agotado.id) == (8_000, 8_000)
+
+
+def test_editar_los_precios_de_un_producto(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    h = superuser_token_headers
+    r = client.post(
+        f"{API}/productos/",
+        headers=h,
+        json={
+            "nombre": random_lower_string(),
+            "precio_unitario": 1_000,
+            "categoria_id": str(create_random_categoria(db).id),
+        },
+    )
+    id = uuid.UUID(r.json()["id"])
+
+    def editar(**datos: int) -> tuple[int, int]:
+        r = client.patch(f"{API}/productos/{id}", headers=h, json=datos)
+        assert r.status_code == 200, r.text
+        return precios(client, h, id)
+
+    # El primer precio es también el promedio
+    assert precios(client, h, id) == (1_000, 1_000)
+    # Cambiar uno no mueve el otro: el promedio solo lo mueven las compras
+    assert editar(precio_unitario=1_500) == (1_500, 1_000)
+    assert editar(precio_promedio=1_200) == (1_500, 1_200)
+    # Sin precio no hay promedio, y al volver a ponerlo empieza de nuevo
+    assert editar(precio_unitario=0) == (0, 0)
+    assert editar(precio_unitario=2_000, precio_promedio=0) == (2_000, 2_000)
+    r = client.patch(f"{API}/productos/{id}", headers=h, json={"precio_promedio": -1})
+    assert r.status_code == 422
+
+
+def test_costo_solo_en_entradas_que_no_son_ajuste(
+    client: TestClient, superuser_token_headers: dict[str, str], db: Session
+) -> None:
+    h = superuser_token_headers
+    p = create_random_producto(db, precio_unitario=1_000)
+    assert mover(client, h, p.id, "entrada", 5).status_code == 200
+    r = mover(client, h, p.id, "salida", 1, costo_unitario=2_000)
+    assert r.status_code == 400
+    r = mover(client, h, p.id, "entrada", 1, costo_unitario=2_000, es_ajuste=True)
+    assert r.status_code == 400
+    for costo in (0, -1, 2**31):
+        r = mover(client, h, p.id, "entrada", 1, costo_unitario=costo)
+        assert r.status_code == 422
+    assert stock(client, h, p.id) == 5
+    assert precios(client, h, p.id) == (1_000, 1_000)
+
+
 def test_editar_producto_con_campo_nulo_responde_422(
     client: TestClient, superuser_token_headers: dict[str, str], db: Session
 ) -> None:

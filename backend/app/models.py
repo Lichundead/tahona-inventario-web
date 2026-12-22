@@ -122,8 +122,10 @@ class ProductoBase(SQLModel):
     # "bulto", "botella", "unidad"
     unidad: str = Field(default="unidad", min_length=1, max_length=50)
     stock_minimo: int = Field(default=0, ge=0)
-    # Costo de una unidad, en pesos colombianos sin centavos. El valor en bodega
-    # (precio_unitario × stock) lo calcula el frontend
+    # Último costo de una unidad, en pesos colombianos sin centavos; 0 es «sin
+    # precio». Lo cambian cada entrada con costo (crud.registrar_transaccion) y la
+    # administración. El valor en bodega (precio_unitario × stock) lo calcula el
+    # frontend
     precio_unitario: int = Field(default=0, ge=0)
     # Si es True, cada entrada exige fecha_vencimiento y el lote puede generar
     # una alerta de caducidad (RF-023)
@@ -141,6 +143,7 @@ class ProductoUpdate(SQLModel):
     unidad: str | None = Field(default=None, min_length=1, max_length=50)
     stock_minimo: int | None = Field(default=None, ge=0)
     precio_unitario: int | None = Field(default=None, ge=0)
+    precio_promedio: int | None = Field(default=None, ge=0)
     alerta_caducidad: bool | None = None
     categoria_id: uuid.UUID | None = None
 
@@ -148,6 +151,9 @@ class ProductoUpdate(SQLModel):
 class Producto(ProductoBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     created_at: datetime | None = Field(default_factory=get_datetime_utc)
+    # Promedio de lo que costó cada unidad, según la cantidad de cada entrada. Es
+    # 0 solo si precio_unitario también lo es
+    precio_promedio: int = 0
     # Un producto con movimientos no se borra (RN-07): se marca como eliminado.
     # Sale del catálogo y no admite movimientos, pero su historial sigue en
     # informes. Con None está activo
@@ -156,6 +162,7 @@ class Producto(ProductoBase, table=True):
 
 class ProductoPublic(ProductoBase):
     id: uuid.UUID
+    precio_promedio: int
     created_at: datetime | None = None
     eliminado_en: datetime | None = None
     # No es una columna: la ruta lo calcula y lo añade a la respuesta
@@ -201,6 +208,9 @@ class TransaccionBase(SQLModel):
     # Vencimiento del lote. Obligatoria en las entradas de productos con
     # alerta_caducidad; las salidas no la llevan (lo valida routes/transacciones.py)
     fecha_vencimiento: date | None = None
+    # Lo que costó cada unidad de esta entrada, en pesos sin centavos. Opcional:
+    # sin él, los precios del producto no cambian. El tope es el de INTEGER
+    costo_unitario: int | None = Field(default=None, gt=0, le=2**31 - 1)
     nota: str | None = Field(default=None, max_length=255)
     motivo: MotivoSalida = MotivoSalida.consumo
     # RESTRICT: no se puede borrar un producto con movimientos (RN-07). El índice
@@ -329,8 +339,11 @@ class ResumenProducto(SQLModel):
     ajustes: int
     stock_final: int
     stock_minimo: int
-    # Precio de hoy, no el del periodo: el valor final es una aproximación
+    # Cuántas entradas y salidas se registraron en el periodo, sin los ajustes
+    movimientos: int
+    # Precios de hoy, no los del periodo: el valor final es una aproximación
     precio_unitario: int
+    precio_promedio: int
 
 
 class ResumenPublic(SQLModel):

@@ -9,7 +9,7 @@ import {
 import { pesos } from "@/components/Productos/formato"
 import { categoriasQueryOptions, productosQueryOptions } from "@/lib/queries"
 import logoUrl from "/assets/images/tahona-logo.webp"
-import { valorFinal, valorMermas } from "./columns"
+import { valorFinal, valorMermas, valorPromedio } from "./columns"
 import { etiqueta, hoy, limites, mesActual } from "./periodo"
 
 // Lo que llevan el PDF y el Excel, ya calculado: solo los productos con
@@ -25,7 +25,7 @@ export type Informe = {
   totales: { entradas: number; salidas: number; ajustes: number }
   // Valor de todo el inventario al cierre, no solo de los productos listados
   valor: number
-  // Valor de lo botado en el periodo, al precio de hoy
+  // Valor de lo botado en el periodo, al último precio
   mermas: number
   productos: (ResumenProducto & { categoria: string; bajo: boolean })[]
   movimientos: Movimiento[]
@@ -43,6 +43,7 @@ type Movimiento = {
   unidad: string
   queda: number
   vence: string | null
+  costo: number | null
   registro: string
   nota: string
 }
@@ -108,6 +109,7 @@ export async function reunirInforme(
       unidad: p?.unidad ?? "",
       queda,
       vence: t.fecha_vencimiento ?? null,
+      costo: t.costo_unitario ?? null,
       registro: t.usuario ?? "",
       nota: t.nota ?? "",
     }
@@ -379,43 +381,49 @@ export async function exportarPdf(informe: Informe) {
     head: [
       [
         "Producto",
-        "Unidad",
         "Inicial",
         "Entradas",
         "Salidas",
         "Mermas",
         "Ajustes",
         "Final",
+        "Precio unitario",
         "Valor final",
         "Mínimo",
         "Estado",
       ],
     ],
     body: informe.productos.map((p) => [
-      p.nombre,
-      p.unidad,
+      `${p.nombre}\n${p.unidad}`,
       p.stock_inicial,
       conSigno(p.entradas),
       conSigno(-p.salidas),
       conSigno(-p.mermas),
       conSigno(p.ajustes),
       p.stock_final,
-      p.precio_unitario ? pesos.format(valorFinal(p)) : "Sin precio",
+      p.precio_unitario
+        ? `${pesos.format(p.precio_unitario)}\nProm. ${pesos.format(p.precio_promedio)}`
+        : "Sin precio",
+      p.precio_unitario
+        ? `${pesos.format(valorFinal(p))}\nProm. ${pesos.format(valorPromedio(p))}`
+        : "—",
       p.stock_minimo,
       p.bajo ? "Stock bajo" : "OK",
     ]),
     columnStyles: {
+      1: num,
       2: num,
       3: num,
       4: num,
       5: num,
-      6: num,
-      7: { ...num, fontStyle: "bold" },
-      8: num,
+      6: { ...num, fontStyle: "bold" },
+      // Sin partir «Prom. $ 143.259» en dos líneas
+      7: { ...num, cellWidth: "wrap" },
+      8: { ...num, cellWidth: "wrap" },
       9: num,
     },
     didParseCell: (celda) => {
-      alinear([2, 3, 4, 5, 6, 7, 8, 9])(celda)
+      alinear([1, 2, 3, 4, 5, 6, 7, 8, 9])(celda)
       const { section, column, cell } = celda
       if (section === "body" && column.index === estado && cell.raw !== "OK") {
         cell.styles.textColor = ROJO
@@ -458,6 +466,12 @@ export async function exportarExcel(informe: Informe) {
   const fecha = (value: Date | null) =>
     value ? { value, type: Date, format: "dd/mm/yyyy" } : null
   const numero = (value: number) => ({ value, type: Number })
+  // Sin precio, la celda queda vacía en vez de un 0 que parece un dato
+  const moneda = (value: number) => ({
+    ...numero(value),
+    format: '"$" #,##0',
+  })
+  const dinero = (value: number | null) => (value ? moneda(value) : null)
 
   const movimientos = [
     encabezado([
@@ -471,6 +485,7 @@ export async function exportarExcel(informe: Informe) {
       "Unidad",
       "Queda",
       "Vence",
+      "Precio unitario",
       "Registró",
       "Nota",
     ]),
@@ -487,6 +502,7 @@ export async function exportarExcel(informe: Informe) {
         { value: m.unidad },
         numero(m.queda),
         fecha(m.vence ? new Date(Date.UTC(y, mes - 1, d)) : null),
+        dinero(m.costo),
         { value: m.registro },
         { value: m.nota },
       ]
@@ -498,13 +514,17 @@ export async function exportarExcel(informe: Informe) {
       "Producto",
       "Categoría",
       "Unidad",
+      "Movimientos",
       "Inicial",
       "Entradas",
       "Salidas",
       "Mermas",
       "Ajustes",
       "Final",
+      "Precio unitario",
+      "Precio promedio",
       "Valor final",
+      "Valor promedio",
       "Mínimo",
       "Estado",
     ]),
@@ -512,16 +532,18 @@ export async function exportarExcel(informe: Informe) {
       { value: p.nombre },
       { value: p.categoria },
       { value: p.unidad },
+      numero(p.movimientos),
       numero(p.stock_inicial),
       numero(p.entradas),
       numero(p.salidas),
       numero(p.mermas),
       numero(p.ajustes),
       { ...numero(p.stock_final), fontWeight: "bold" as const },
-      // Sin precio, la celda queda vacía en vez de un 0 que parece un dato
-      p.precio_unitario
-        ? { ...numero(valorFinal(p)), format: '"$" #,##0' }
-        : null,
+      dinero(p.precio_unitario),
+      dinero(p.precio_promedio),
+      // Con precio y stock 0, el valor sí es $0
+      p.precio_unitario ? moneda(valorFinal(p)) : null,
+      p.precio_unitario ? moneda(valorPromedio(p)) : null,
       numero(p.stock_minimo),
       p.bajo
         ? { value: "Stock bajo", textColor: ROJO, fontWeight: "bold" as const }
@@ -542,10 +564,14 @@ export async function exportarExcel(informe: Informe) {
     ["Mermas", "Parte de las salidas que se botó (lotes vencidos)"],
     ["Valor de mermas", pesos.format(informe.mermas)],
     ["Valor al cierre", pesos.format(informe.valor)],
+    ["Movimientos", "Entradas y salidas registradas, sin contar ajustes"],
+    ["Precio unitario", "El último que se pagó, a hoy. Vacío = sin precio"],
     [
-      "Valor final",
-      "Stock final × precio unitario de hoy (no el del periodo). Vacío = sin precio",
+      "Precio promedio",
+      "Lo que costó cada unidad en promedio, según la cantidad de cada entrada",
     ],
+    ["Valor final", "Stock final × precio unitario de hoy (no el del periodo)"],
+    ["Valor promedio", "Stock final × precio promedio de hoy"],
   ].map(([clave, valor]) => [
     { value: clave, fontWeight: "bold" as const, backgroundColor: "#f4efe8" },
     { value: valor },
@@ -555,15 +581,19 @@ export async function exportarExcel(informe: Informe) {
     {
       data: movimientos,
       sheet: "Movimientos",
-      columns: [12, 8, 10, 8, 30, 16, 11, 9, 9, 12, 22, 30].map((width) => ({
-        width,
-      })),
+      columns: [12, 8, 10, 8, 30, 16, 11, 9, 9, 12, 14, 22, 30].map(
+        (width) => ({
+          width,
+        }),
+      ),
       stickyRowsCount: 1,
     },
     {
       data: resumen,
       sheet: "Resumen por producto",
-      columns: [30, 16, 9, 10, 10, 10, 10, 10, 10, 14, 10, 12].map((width) => ({
+      columns: [
+        30, 16, 9, 12, 10, 10, 10, 10, 10, 10, 15, 15, 14, 15, 10, 12,
+      ].map((width) => ({
         width,
       })),
       stickyRowsCount: 1,

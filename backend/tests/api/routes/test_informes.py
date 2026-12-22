@@ -78,7 +78,7 @@ def test_resumen_cuadra_con_el_stock(
     assert fila["ajustes"] == -1
     assert fila["stock_final"] == 11
     assert fila["stock_minimo"] == p.stock_minimo
-    assert fila["precio_unitario"] == 2500
+    assert (fila["precio_unitario"], fila["precio_promedio"]) == (2500, 2500)
 
     # El cuerpo también incluye cuántos movimientos de entrada y de salida hubo
     # en el periodo (ajustes incluidos), igual que contar /transacciones por tipo
@@ -111,6 +111,22 @@ def test_mermas_son_parte_de_las_salidas_del_periodo(
         client, normal_user_token_headers, p.id, DIA, DIA + timedelta(days=1)
     )
     assert (fila["salidas"], fila["mermas"], fila["stock_final"]) == (5, 3, 4)
+
+
+def test_movimientos_cuenta_registros_del_periodo_sin_ajustes(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    p = create_random_producto(db)
+    mover(db, p, ENTRADA, 50, DIA - timedelta(hours=1))  # before
+    mover(db, p, ENTRADA, 5, DIA + timedelta(hours=1))
+    mover(db, p, SALIDA, 3, DIA + timedelta(hours=2))
+    mover(db, p, SALIDA, 1, DIA + timedelta(hours=3), motivo=MotivoSalida.merma)
+    mover(db, p, SALIDA, 2, DIA + timedelta(hours=4), es_ajuste=True)
+
+    fila = resumen(
+        client, normal_user_token_headers, p.id, DIA, DIA + timedelta(days=1)
+    )
+    assert fila["movimientos"] == 3
 
 
 def test_desde_cuenta_y_hasta_no(

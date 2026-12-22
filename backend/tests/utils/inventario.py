@@ -26,6 +26,7 @@ def create_random_producto(
         stock_minimo=stock_minimo,
         alerta_caducidad=alerta_caducidad,
         precio_unitario=precio_unitario,
+        precio_promedio=precio_unitario,
         categoria_id=categoria.id,
     )
     db.add(producto)

@@ -315,6 +315,10 @@ export type ProductoPublic = {
      */
     id: string;
     /**
+     * Precio Promedio
+     */
+    precio_promedio: number;
+    /**
      * Created At
      */
     created_at?: string | null;
@@ -348,6 +352,10 @@ export type ProductoUpdate = {
      * Precio Unitario
      */
     precio_unitario?: number | null;
+    /**
+     * Precio Promedio
+     */
+    precio_promedio?: number | null;
     /**
      * Alerta Caducidad
      */
@@ -417,9 +425,17 @@ export type ResumenProducto = {
      */
     stock_minimo: number;
     /**
+     * Movimientos
+     */
+    movimientos: number;
+    /**
      * Precio Unitario
      */
     precio_unitario: number;
+    /**
+     * Precio Promedio
+     */
+    precio_promedio: number;
 };
 
 /**
@@ -490,6 +506,10 @@ export type TransaccionCreate = {
      */
     fecha_vencimiento?: string | null;
     /**
+     * Costo Unitario
+     */
+    costo_unitario?: number | null;
+    /**
      * Nota
      */
     nota?: string | null;
@@ -517,6 +537,10 @@ export type TransaccionPublic = {
      * Fecha Vencimiento
      */
     fecha_vencimiento?: string | null;
+    /**
+     * Costo Unitario
+     */
+    costo_unitario?: number | null;
     /**
      * Nota
      */

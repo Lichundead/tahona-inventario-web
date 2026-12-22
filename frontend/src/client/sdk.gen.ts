@@ -462,7 +462,7 @@ export class TransaccionesService {
      * Create Transaccion
      *
      * Registra una entrada o una salida. El stock se recalcula y las alertas se
-     * actualizan.
+     * actualizan. Una entrada con costo_unitario actualiza los precios del producto.
      */
     public static createTransaccion<ThrowOnError extends boolean = true>(options: Options<transaccionesCreateTransaccionData, ThrowOnError>): RequestResult<transaccionesCreateTransaccionResponses, transaccionesCreateTransaccionErrors, ThrowOnError> {
         return (options.client ?? client).post<transaccionesCreateTransaccionResponses, transaccionesCreateTransaccionErrors, ThrowOnError>({

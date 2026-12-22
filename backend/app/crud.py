@@ -322,9 +322,9 @@ def registrar_transaccion(
     transaccion_in: TransaccionCreate,
     usuario_id: uuid.UUID,
 ) -> Transaccion:
-    """Registra una entrada o salida y actualiza las alertas en una sola
-    transacción de base de datos. Lanza StockInsuficiente si una salida supera
-    el stock (RN-04)."""
+    """Registra una entrada o salida y actualiza los precios y las alertas en una
+    sola transacción de base de datos. Lanza StockInsuficiente si una
+    salida supera el stock (RN-04)."""
     # RNF-010: bloquea la fila del producto (SELECT ... FOR UPDATE) hasta el
     # commit. Si dos personas sacan a la vez los últimos 5 bultos, la segunda
     # espera a que termine la primera y lee el stock ya descontado, así el stock
@@ -335,6 +335,18 @@ def registrar_transaccion(
         if transaccion_in.cantidad > disponible:  # RN-04
             session.rollback()  # libera el bloqueo
             raise StockInsuficiente(disponible)
+    costo = transaccion_in.costo_unitario
+    if costo is not None:
+        # Promedio ponderado: 10 bultos a $100.000 y 2 a $130.000 dan $105.000, así
+        # promedio × stock es lo que se pagó. Sin promedio anterior no hay nada que
+        # promediar. +0.5 redondea como Math.round, el de la vista previa
+        cantidad = transaccion_in.cantidad
+        antes = get_stock(session=session, producto_id=producto.id)
+        total = antes * producto.precio_promedio + cantidad * costo
+        producto.precio_promedio = (
+            int(total / (antes + cantidad) + 0.5) if producto.precio_promedio else costo
+        )
+        producto.precio_unitario = costo
     transaccion = Transaccion.model_validate(
         transaccion_in, update={"usuario_id": usuario_id}
     )

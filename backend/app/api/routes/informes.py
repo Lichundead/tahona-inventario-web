@@ -61,6 +61,7 @@ def read_resumen(
                 cantidad,
             ).label("mermas"),
             suma(en_periodo & ajuste, crud._cantidad_con_signo()).label("ajustes"),
+            suma(en_periodo & ~ajuste, 1).label("movimientos"),
             suma(en_periodo & (tipo == TipoTransaccion.entrada), 1).label(
                 "mov_entradas"
             ),
@@ -78,6 +79,7 @@ def read_resumen(
             func.coalesce(movimientos.c.salidas, 0),
             func.coalesce(movimientos.c.mermas, 0),
             func.coalesce(movimientos.c.ajustes, 0),
+            func.coalesce(movimientos.c.movimientos, 0),
             func.coalesce(movimientos.c.mov_entradas, 0),
             func.coalesce(movimientos.c.mov_salidas, 0),
         )
@@ -102,6 +104,7 @@ def read_resumen(
         salidas,
         mermas,
         ajustes,
+        registrados,
         mov_entradas,
         mov_salidas,
     ) in filas:
@@ -119,7 +122,9 @@ def read_resumen(
                 ajustes=ajustes,
                 stock_final=inicial + entradas - salidas + ajustes,
                 stock_minimo=producto.stock_minimo,
+                movimientos=registrados,
                 precio_unitario=producto.precio_unitario,
+                precio_promedio=producto.precio_promedio,
             )
         )
     return ResumenPublic(
