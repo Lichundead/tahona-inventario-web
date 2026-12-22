@@ -26,11 +26,15 @@ export function etiqueta(periodo: string) {
       })
 }
 
-// The current month and the 23 before it
+// The app started this month and the server dates every movement, so earlier
+// months are always empty
+const PRIMER_MES = "2026-11"
+
+// The current month and up to 23 before it, back to PRIMER_MES
 export function ultimosMeses() {
   const ahora = new Date()
   return Array.from({ length: 24 }, (_, i) => {
     const d = new Date(ahora.getFullYear(), ahora.getMonth() - i, 1)
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
-  })
+  }).filter((mes) => mes >= PRIMER_MES)
 }
