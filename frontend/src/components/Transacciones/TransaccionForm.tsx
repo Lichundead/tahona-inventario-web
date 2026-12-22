@@ -2,12 +2,9 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useForm } from "react-hook-form"
 
-import {
-  ProductosService,
-  type TipoTransaccion,
-  TransaccionesService,
-} from "@/client"
-import { pesos } from "@/components/Productos/formato"
+import { type TipoTransaccion, TransaccionesService } from "@/client"
+import { InputPesos } from "@/components/Common/InputPesos"
+import { leerPesos, pesos, promedioCon } from "@/components/Productos/formato"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -43,12 +40,13 @@ const formSchema = z.object({
   // Mismo límite que TransaccionBase.nota en el backend (max_length=255)
   nota: z.string().max(255, { message: "Máximo 255 caracteres" }).optional(),
   es_ajuste: z.boolean(),
-  cambiar_precio: z.boolean(),
-  // Sin tocar, queda undefined y no se cambia el precio
-  precio_unitario: z
-    .number({ error: "Indica un valor en pesos, sin centavos" })
-    .int({ message: "Indica un valor en pesos, sin centavos" })
-    .min(0, { message: "No puede ser negativo" })
+  costo_unitario: z
+    .string()
+    .trim()
+    // Vacío es «no lo sé»; 0 no es un precio
+    .refine((v) => !v || !!leerPesos(v), {
+      message: "Escríbelo en pesos, sin centavos",
+    })
     .optional(),
 })
 
@@ -60,8 +58,7 @@ const defaultValues: FormData = {
   fecha_vencimiento: "",
   nota: "",
   es_ajuste: false,
-  cambiar_precio: false,
-  precio_unitario: undefined,
+  costo_unitario: "",
 }
 
 interface TransaccionFormProps {
@@ -110,7 +107,9 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
-    mode: "onBlur",
+    // Con onBlur, el error corregido se quitaba al ir a pulsar el botón: el botón
+    // se movía bajo el cursor y el clic se perdía
+    mode: "onTouched",
     defaultValues: { ...defaultValues, producto_id: productoInicial ?? "" },
   })
 
@@ -120,11 +119,9 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
   const activos = productosResponse?.data.filter((p) => !p.eliminado_en) ?? []
   const productoSeleccionado = productos.get(form.watch("producto_id"))
   // CU-10: un ajuste corrige un conteo, no es un lote nuevo, así que no lleva
-  // fecha de vencimiento
-  const pideFecha =
-    tipo === "entrada" &&
-    !!productoSeleccionado?.alerta_caducidad &&
-    !form.watch("es_ajuste")
+  // fecha de vencimiento ni costo
+  const esLote = tipo === "entrada" && !form.watch("es_ajuste")
+  const pideFecha = esLote && !!productoSeleccionado?.alerta_caducidad
 
   // Los cinco productos movidos más recientemente, para elegirlos con un clic
   const recientes = [
@@ -139,52 +136,27 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
   const valida = Number.isInteger(cantidad) && cantidad > 0
   const despues = tipo === "entrada" ? antes + cantidad : antes - cantidad
   const unidad = productoSeleccionado?.unidad ?? ""
-  // Solo la administración edita productos (PATCH /productos es de superusuario)
-  const puedeCambiarPrecio = tipo === "entrada" && !!user?.is_superuser
-
-  // Precio nuevo, si se marcó «Cambiar precio» y es distinto del actual
-  const precioNuevo = (data: FormData) => {
-    const actual = productos.get(data.producto_id)?.precio_unitario
-    return data.cambiar_precio &&
-      data.precio_unitario !== undefined &&
-      data.precio_unitario !== actual
-      ? data.precio_unitario
-      : undefined
-  }
+  const costo = esLote ? leerPesos(form.watch("costo_unitario")) : undefined
 
   const mutation = useMutation({
-    // El precio va antes que la entrada: si la entrada falla y se reintenta, el
-    // precio se vuelve a poner igual; al revés, un reintento duplicaría la entrada
-    mutationFn: async (data: FormData) => {
-      const precio = precioNuevo(data)
-      if (precio !== undefined) {
-        await ProductosService.updateProducto({
-          path: { id: data.producto_id },
-          body: { precio_unitario: precio },
-        })
-      }
-      return TransaccionesService.createTransaccion({
+    mutationFn: (data: FormData) =>
+      TransaccionesService.createTransaccion({
         body: {
           tipo,
           producto_id: data.producto_id,
           cantidad: data.cantidad,
           fecha_vencimiento:
             (!data.es_ajuste && data.fecha_vencimiento) || undefined,
+          costo_unitario: leerPesos(data.costo_unitario),
           nota: data.nota?.trim() || undefined,
           es_ajuste: data.es_ajuste,
         },
-      })
-    },
+      }),
     onSuccess: (_, data) => {
-      const precio = precioNuevo(data)
       showSuccessToast(
         (tipo === "entrada"
           ? "Entrada registrada correctamente."
-          : "Salida registrada correctamente.") +
-          (precio !== undefined
-            ? ` Precio actualizado a ${pesos.format(precio)} c/u.`
-            : "") +
-          avisoAlerta(data),
+          : "Salida registrada correctamente.") + avisoAlerta(data),
       )
       form.reset(defaultValues)
     },
@@ -410,6 +382,32 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
               )}
             </div>
 
+            {esLote && productoSeleccionado && (
+              <FormField
+                control={form.control}
+                name="costo_unitario"
+                // Al marcar «Es ajuste» se olvida: ni se envía ni su error
+                // bloquea el formulario sin verse
+                shouldUnregister
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Precio por {unidad}</FormLabel>
+                    <FormControl>
+                      <InputPesos className="pointer-coarse:h-12" {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      {productoSeleccionado.precio_unitario
+                        ? `Último: ${pesos.format(productoSeleccionado.precio_unitario)}. `
+                        : "Todavía sin precio. "}
+                      Escribe el de esta compra aunque sea igual; si no lo
+                      sabes, déjalo vacío.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
             <FormField
               control={form.control}
               name="nota"
@@ -427,76 +425,6 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
                 </FormItem>
               )}
             />
-
-            {puedeCambiarPrecio && productoSeleccionado && (
-              <div className="grid gap-3">
-                <FormField
-                  control={form.control}
-                  name="cambiar_precio"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-wrap items-center gap-x-3">
-                      <FormControl>
-                        <Checkbox
-                          checked={field.value}
-                          onCheckedChange={(marcado) => {
-                            field.onChange(marcado)
-                            // Al desmarcar se olvida lo escrito
-                            if (!marcado) {
-                              form.setValue("precio_unitario", undefined)
-                              form.clearErrors("precio_unitario")
-                            }
-                          }}
-                        />
-                      </FormControl>
-                      <FormLabel className="font-normal">
-                        Cambiar precio
-                      </FormLabel>
-                      <FormDescription className="w-full">
-                        Ahora:{" "}
-                        {productoSeleccionado.precio_unitario
-                          ? `${pesos.format(productoSeleccionado.precio_unitario)} c/u`
-                          : "sin precio"}
-                      </FormDescription>
-                    </FormItem>
-                  )}
-                />
-                {form.watch("cambiar_precio") && (
-                  <FormField
-                    control={form.control}
-                    name="precio_unitario"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Precio nuevo por {unidad}</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
-                            step={1}
-                            className="tabular-nums pointer-coarse:h-12"
-                            {...field}
-                            // Sin escribir nada muestra el precio actual del producto
-                            value={
-                              field.value ??
-                              productoSeleccionado.precio_unitario ??
-                              0
-                            }
-                            onChange={(e) =>
-                              field.onChange(e.target.valueAsNumber)
-                            }
-                          />
-                        </FormControl>
-                        <FormDescription>
-                          En pesos, sin centavos. Cambia el precio del producto
-                          para todo el inventario.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
-              </div>
-            )}
 
             {user?.is_superuser && (
               <FormField
@@ -520,17 +448,37 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
             )}
 
             {productoSeleccionado && valida && (
-              <output className="flex items-center justify-between gap-3 rounded-lg bg-secondary px-4 py-3">
-                <span className="grid gap-0.5">
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    Stock después de registrar
+              <output className="grid gap-3 rounded-lg bg-secondary px-4 py-3">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="grid gap-0.5">
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      Stock después de registrar
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {antes} → {despues < 0 ? "no alcanza" : despues} {unidad}
+                    </span>
                   </span>
-                  <span className="font-semibold tabular-nums">
-                    {antes} → {despues < 0 ? "no alcanza" : despues} {unidad}
-                  </span>
+                  {despues >= 0 && (
+                    <EstadoStock stock={despues} minimo={minimo} />
+                  )}
                 </span>
-                {despues >= 0 && (
-                  <EstadoStock stock={despues} minimo={minimo} />
+                {!!costo && (
+                  <>
+                    <CambioPrecio
+                      titulo="Precio unitario"
+                      antes={productoSeleccionado.precio_unitario}
+                      despues={costo}
+                    />
+                    <CambioPrecio
+                      titulo="Precio promedio"
+                      antes={productoSeleccionado.precio_promedio}
+                      despues={promedioCon(
+                        productoSeleccionado,
+                        cantidad,
+                        costo,
+                      )}
+                    />
+                  </>
                 )}
               </output>
             )}
@@ -618,6 +566,11 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
                       </td>
                       <td className="px-3 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
                         {cantidadConSigno(movimiento, producto?.unidad)}
+                        {movimiento.costo_unitario && (
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            {pesos.format(movimiento.costo_unitario)} c/u
+                          </span>
+                        )}
                       </td>
                       {tipo === "entrada" && (
                         <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">
@@ -645,6 +598,28 @@ const TransaccionForm = ({ tipo, productoInicial }: TransaccionFormProps) => {
         )}
       </section>
     </div>
+  )
+}
+
+// "$ 12.000 → $ 13.000" en la vista previa de una entrada con precio
+function CambioPrecio({
+  titulo,
+  antes,
+  despues,
+}: {
+  titulo: string
+  antes?: number
+  despues: number
+}) {
+  return (
+    <span className="grid gap-0.5">
+      <span className="text-xs font-semibold text-muted-foreground">
+        {titulo}
+      </span>
+      <span className="font-semibold tabular-nums">
+        {antes ? pesos.format(antes) : "Sin precio"} → {pesos.format(despues)}
+      </span>
+    </span>
   )
 }
 

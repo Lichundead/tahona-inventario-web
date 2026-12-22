@@ -84,7 +84,7 @@ def create_transaccion(
 ) -> Any:
     """
     Registra una entrada o una salida. El stock se recalcula y las alertas se
-    actualizan.
+    actualizan. Una entrada con costo_unitario actualiza los precios del producto.
     """
     producto = session.get(Producto, transaccion_in.producto_id)
     if not producto:
@@ -120,6 +120,12 @@ def create_transaccion(
     if transaccion_in.es_ajuste and transaccion_in.fecha_vencimiento is not None:
         raise HTTPException(
             status_code=400, detail="Los ajustes no llevan fecha de vencimiento"
+        )
+    if transaccion_in.costo_unitario is not None and (
+        not es_entrada or transaccion_in.es_ajuste
+    ):
+        raise HTTPException(
+            status_code=400, detail="Solo una entrada que no es ajuste lleva costo"
         )
     if transaccion_in.motivo == MotivoSalida.merma and (
         es_entrada or transaccion_in.es_ajuste

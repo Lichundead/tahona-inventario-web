@@ -119,16 +119,21 @@ test.describe("Gestión de productos (superusuario)", () => {
     await editar()
     const precio = page.getByLabel("Precio unitario")
     await expect(precio).toHaveValue("2500")
-    await precio.fill("-1")
-    await precio.blur()
-    await expect(page.getByText("No puede ser negativo")).toBeVisible()
-    await precio.fill("3000")
+    for (const mal of ["-1", "3.000,50", ""]) {
+      await precio.fill(mal)
+      await precio.blur()
+      await expect(page.getByText("en pesos, sin centavos")).toBeVisible()
+    }
+    // Con punto de miles: un campo numérico lo leería como 3
+    await precio.fill("3.000")
     await page.getByRole("button", { name: "Guardar" }).click()
 
     await expect(page.getByText("Producto actualizado")).toBeVisible()
     await page.reload()
     await editar()
     await expect(page.getByLabel("Precio unitario")).toHaveValue("3000")
+    // El promedio solo lo mueven las entradas, o quien lo corrija aquí
+    await expect(page.getByLabel("Precio promedio")).toHaveValue("2500")
   })
 
   // El diálogo va fuera del menú: se monta de nuevo en cada apertura y, al

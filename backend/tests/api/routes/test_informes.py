@@ -78,7 +78,7 @@ def test_resumen_cuadra_con_el_stock(
     assert fila["ajustes"] == -1
     assert fila["stock_final"] == 11
     assert fila["stock_minimo"] == p.stock_minimo
-    assert fila["precio_unitario"] == 2500
+    assert (fila["precio_unitario"], fila["precio_promedio"]) == (2500, 2500)
 
     # El cuerpo también incluye cuántos movimientos de entrada y de salida hubo
     # en el periodo (ajustes incluidos), igual que contar /transacciones por tipo
@@ -113,6 +113,22 @@ def test_mermas_son_parte_de_las_salidas_del_periodo(
     assert (fila["salidas"], fila["mermas"], fila["stock_final"]) == (5, 3, 4)
 
 
+def test_movimientos_cuenta_registros_del_periodo_sin_ajustes(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    p = create_random_producto(db)
+    mover(db, p, ENTRADA, 50, DIA - timedelta(hours=1))  # before
+    mover(db, p, ENTRADA, 5, DIA + timedelta(hours=1))
+    mover(db, p, SALIDA, 3, DIA + timedelta(hours=2))
+    mover(db, p, SALIDA, 1, DIA + timedelta(hours=3), motivo=MotivoSalida.merma)
+    mover(db, p, SALIDA, 2, DIA + timedelta(hours=4), es_ajuste=True)
+
+    fila = resumen(
+        client, normal_user_token_headers, p.id, DIA, DIA + timedelta(days=1)
+    )
+    assert fila["movimientos"] == 3
+
+
 def test_desde_cuenta_y_hasta_no(
     client: TestClient, normal_user_token_headers: dict[str, str], db: Session
 ) -> None:
@@ -138,6 +154,29 @@ def test_limites_en_hora_local(
         client, normal_user_token_headers, p.id, desde, desde + timedelta(days=1)
     )
     assert (fila["stock_inicial"], fila["salidas"], fila["stock_final"]) == (4, 1, 3)
+
+
+def test_dias_cuenta_los_movimientos_de_cada_dia_local(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    # A month no other test writes to: the counts are of every producto
+    desde = datetime.fromisoformat("2001-03-01T00:00:00-05:00")
+    hasta = datetime.fromisoformat("2001-04-01T00:00:00-05:00")
+    p = create_random_producto(db)
+    mover(db, p, ENTRADA, 9, desde - timedelta(seconds=1))  # before
+    mover(db, p, ENTRADA, 9, desde)
+    # 20:00 at UTC-5 is already the next day in UTC
+    mover(db, p, SALIDA, 1, desde + timedelta(hours=20))
+    mover(db, p, SALIDA, 1, desde + timedelta(hours=21), es_ajuste=True)
+    mover(db, p, SALIDA, 1, hasta - timedelta(seconds=1))
+    mover(db, p, SALIDA, 1, hasta)  # after
+
+    url = f"{API}/informes/dias"
+    params = {"desde": desde.isoformat(), "hasta": hasta.isoformat()}
+    r = client.get(url, headers=normal_user_token_headers, params=params)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"0": 3, "30": 1}
+    assert client.get(url, params=params).status_code == 401
 
 
 def test_productos_sin_movimientos_en_el_periodo(

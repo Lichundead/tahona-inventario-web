@@ -91,9 +91,12 @@ test("Sin producto elegido, el error lleva el foco a su campo", async ({
   page,
 }) => {
   await page.goto("/entradas")
+  const campo = page.getByRole("combobox", { name: "Producto" })
+  // Desactivado mientras cargan los productos: así no puede recibir el foco
+  await expect(campo).toBeEnabled()
   await page.getByRole("button", { name: "Registrar entrada" }).click()
   await expect(page.getByText("Selecciona un producto")).toBeVisible()
-  await expect(page.getByRole("combobox", { name: "Producto" })).toBeFocused()
+  await expect(campo).toBeFocused()
 })
 
 test("Pide la fecha de vencimiento si el producto la exige", async ({
@@ -190,24 +193,56 @@ test("Registra un ajuste de entrada sin fecha de vencimiento", async ({
   await expect(await findRow(page, producto.nombre)).toContainText("Ajuste")
 })
 
-test("Cambia el precio al registrar una entrada", async ({ page, request }) => {
+test("El precio de una entrada pasa a ser el último y mueve el promedio", async ({
+  page,
+  request,
+}) => {
+  const { producto } = await createProducto(request, {
+    precio_unitario: 100_000,
+    entrada: 10,
+  })
+
+  await page.goto("/entradas")
+  await elegirProducto(page, producto.nombre)
+  await expect(page.getByText("Último: $ 100.000")).toBeVisible()
+  await page.getByLabel("Cantidad").fill("2")
+  const costo = page.getByLabel("Precio por unidad")
+  await costo.fill("130.000,50")
+  await costo.blur()
+  await expect(page.getByText("en pesos, sin centavos")).toBeVisible()
+  // Con punto de miles: un campo numérico lo leería como 130
+  await costo.fill("130.000")
+  await expect(page.getByText("$ 100.000 → $ 130.000")).toBeVisible()
+  await expect(page.getByText("$ 100.000 → $ 105.000")).toBeVisible()
+  await page.getByRole("button", { name: "Registrar entrada" }).click()
+
+  await expect(page.getByText("Entrada registrada")).toBeVisible()
+  await expect(
+    page.getByRole("row").filter({ hasText: producto.nombre }).first(),
+  ).toContainText("$ 130.000 c/u")
+  await page.goto("/productos")
+  const row = await findRow(page, producto.nombre)
+  const celdas = row.getByRole("cell")
+  await expect(celdas.nth(3)).toHaveText("$ 130.000Prom. $ 105.000")
+  await expect(celdas.nth(4)).toHaveText("$ 1.560.000Prom. $ 1.260.000")
+})
+
+test("Un ajuste no lleva precio, aunque se haya escrito antes", async ({
+  page,
+  request,
+}) => {
   const { producto } = await createProducto(request, { precio_unitario: 1000 })
 
   await page.goto("/entradas")
   await elegirProducto(page, producto.nombre)
-  await expect(page.getByText("Ahora: $ 1.000 c/u")).toBeVisible()
-  await page.getByLabel("Cambiar precio").check()
-  // Llega con el precio actual para corregirlo, no vacío
-  await expect(page.getByLabel(/Precio nuevo/)).toHaveValue("1000")
-  await page.getByLabel(/Precio nuevo/).fill("1500")
-  await page.getByLabel("Cantidad").fill("3")
+  await page.getByLabel("Precio por unidad").fill("mal escrito")
+  await page.getByLabel("Precio por unidad").blur()
+  await expect(page.getByText("en pesos, sin centavos")).toBeVisible()
+  await page.getByLabel("Es ajuste").check()
+  await expect(page.getByLabel("Precio por unidad")).toHaveCount(0)
   await page.getByRole("button", { name: "Registrar entrada" }).click()
 
-  await expect(page.getByText("Precio actualizado a $ 1.500 c/u")).toBeVisible()
-  await page.goto("/productos")
-  const row = await findRow(page, producto.nombre)
-  await expect(row).toContainText("$ 1.500 c/u")
-  await expect(row).toContainText("3 unidad")
+  await expect(page.getByText("Entrada registrada")).toBeVisible()
 })
 
 test.describe("Usuario normal", () => {
@@ -226,7 +261,10 @@ test.describe("Usuario normal", () => {
     }
   })
 
-  test("No ve la opción de cambiar precio", async ({ page, request }) => {
+  test("Anota el precio aunque no pueda editar el producto", async ({
+    page,
+    request,
+  }) => {
     const { producto } = await createProducto(request)
     const email = randomEmail()
     const password = randomPassword()
@@ -235,7 +273,10 @@ test.describe("Usuario normal", () => {
 
     await page.goto("/entradas")
     await elegirProducto(page, producto.nombre)
-    await expect(page.getByText(/^Hay /)).toBeVisible()
-    await expect(page.getByLabel("Cambiar precio")).toHaveCount(0)
+    await page.getByLabel("Precio por unidad").fill("8000")
+    // El último precio y el promedio empiezan iguales
+    await expect(page.getByText("Sin precio → $ 8.000")).toHaveCount(2)
+    await page.getByRole("button", { name: "Registrar entrada" }).click()
+    await expect(page.getByText("Entrada registrada")).toBeVisible()
   })
 })

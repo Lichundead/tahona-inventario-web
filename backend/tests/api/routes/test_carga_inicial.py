@@ -139,10 +139,10 @@ def test_precio_unitario(
     )
     assert subir(client, superuser_token_headers, archivo, True)["guardado"] is True
     precios = {
-        p.nombre: p.precio_unitario
+        p.nombre: (p.precio_unitario, p.precio_promedio)
         for p in db.exec(select(Producto).where(col(Producto.nombre).in_([con, sin])))
     }
-    assert precios == {con: 141511, sin: 0}
+    assert precios == {con: (141511, 141511), sin: (0, 0)}
 
     malo = plantilla(
         [(random_lower_string(), "c", "u", 0, "No", 1, "OK", 141511.3)], []

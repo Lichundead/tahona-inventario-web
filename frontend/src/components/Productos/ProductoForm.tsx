@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react"
 import { useForm } from "react-hook-form"
 
 import { type ProductoPublic, ProductosService } from "@/client"
+import { InputPesos } from "@/components/Common/InputPesos"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -19,7 +20,6 @@ import {
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -39,8 +39,13 @@ import type { DialogoControlado } from "@/hooks/useDialogosDeMenu"
 import { categoriasQueryOptions } from "@/lib/queries"
 import { z } from "@/lib/zod"
 import { handleError } from "@/utils"
+import { leerPesos } from "./formato"
 
 export { categoriasQueryOptions }
+
+const precio = z.string().refine((v) => leerPesos(v) !== undefined, {
+  message: "Escríbelo en pesos, sin centavos",
+})
 
 const formSchema = z.object({
   nombre: z.string().trim().min(1, { message: "Indica el nombre" }).max(255),
@@ -49,10 +54,8 @@ const formSchema = z.object({
     .number({ error: "Indica un número entero" })
     .int({ message: "Indica un número entero" })
     .min(0, { message: "No puede ser negativo" }),
-  precio_unitario: z
-    .number({ error: "Indica un valor en pesos, sin centavos" })
-    .int({ message: "Indica un valor en pesos, sin centavos" })
-    .min(0, { message: "No puede ser negativo" }),
+  precio_unitario: precio,
+  precio_promedio: precio,
   alerta_caducidad: z.boolean(),
   categoria_id: z.string().min(1, { message: "Elige una categoría" }),
 })
@@ -83,22 +86,30 @@ const ProductoForm = ({
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
-    mode: "onBlur",
+    // No onBlur: al corregir un error, Guardar se movía bajo el cursor y el clic
+    // se perdía
+    mode: "onTouched",
     defaultValues: {
       nombre: producto?.nombre ?? "",
       unidad: producto?.unidad ?? "unidad",
       stock_minimo: producto?.stock_minimo ?? 0,
-      precio_unitario: producto?.precio_unitario ?? 0,
+      precio_unitario: String(producto?.precio_unitario ?? 0),
+      precio_promedio: String(producto?.precio_promedio ?? 0),
       alerta_caducidad: producto?.alerta_caducidad ?? true,
       categoria_id: producto?.categoria_id ?? "",
     },
   })
 
   const mutation = useMutation({
-    mutationFn: (body: FormData) =>
-      producto
-        ? ProductosService.updateProducto({ path: { id: producto.id }, body })
-        : ProductosService.createProducto({ body }),
+    mutationFn: ({ precio_promedio, ...data }: FormData) => {
+      const body = { ...data, precio_unitario: leerPesos(data.precio_unitario) }
+      return producto
+        ? ProductosService.updateProducto({
+            path: { id: producto.id },
+            body: { ...body, precio_promedio: leerPesos(precio_promedio) },
+          })
+        : ProductosService.createProducto({ body })
+    },
     onSuccess: () => {
       showSuccessToast(producto ? "Producto actualizado" : "Producto creado")
       if (!producto) form.reset()
@@ -216,29 +227,41 @@ const ProductoForm = ({
                 />
               </div>
 
-              <FormField
-                control={form.control}
-                name="precio_unitario"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Precio unitario</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        step={1}
-                        {...field}
-                        onChange={(e) => field.onChange(e.target.valueAsNumber)}
-                      />
-                    </FormControl>
-                    <FormDescription>
-                      Lo que cuesta una unidad, en pesos.
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
+              <div className="grid grid-cols-2 items-start gap-4">
+                <FormField
+                  control={form.control}
+                  name="precio_unitario"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Precio unitario</FormLabel>
+                      <FormControl>
+                        <InputPesos {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {producto && (
+                  <FormField
+                    control={form.control}
+                    name="precio_promedio"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Precio promedio</FormLabel>
+                        <FormControl>
+                          <InputPesos {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
                 )}
-              />
+                <p className="col-span-2 text-sm text-muted-foreground">
+                  {producto
+                    ? "El unitario es el último que se pagó. El promedio lo calculan las entradas: cámbialo solo para corregirlo."
+                    : "Lo que cuesta una unidad. Cambia con cada entrada que lleve precio."}
+                </p>
+              </div>
 
               <FormField
                 control={form.control}

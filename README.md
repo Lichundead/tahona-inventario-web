@@ -135,7 +135,7 @@ Si dos ramas cambian la API y hay conflicto en `frontend/src/client/`, no lo res
 | Qué | Dónde |
 | --- | --- |
 | Modelos y esquemas (Categoria, Producto, Transaccion, Alerta) | `backend/app/models.py` |
-| Cálculo de stock, bloqueo de salidas concurrentes, alertas de stock mínimo | `backend/app/crud.py` |
+| Cálculo de stock, precio promedio, bloqueo de salidas concurrentes, alertas de stock mínimo | `backend/app/crud.py` |
 | Endpoints `/api/v1/categorias`, `/productos`, `/transacciones`, `/alertas`, `/informes` | `backend/app/api/routes/` |
 | Respuesta HTTP 409 a los errores de integridad (RT-06) | `backend/app/main.py` |
 | Carga inicial desde Excel: lectura, validación y límites de tamaño | `backend/app/carga_inicial.py` |
@@ -143,7 +143,7 @@ Si dos ramas cambian la API y hay conflicto en `frontend/src/client/`, no lo res
 | Pruebas de los criterios de aceptación CA-02 a CA-10 y RNF-010 | `backend/tests/api/routes/test_inventario.py`, `backend/tests/crud/test_transaccion.py` |
 | Páginas del frontend | `frontend/src/routes/_layout/` |
 | Dashboard: tarjetas de resumen y pestañas de pendientes (Vencidos, Reponer, Por vencer) | `frontend/src/routes/_layout/index.tsx`, `frontend/src/components/Dashboard/Alertas.tsx` |
-| Formato en pesos (`pesos`) y valor en bodega (`valor` = precio × stock) | `frontend/src/components/Productos/columns.tsx` |
+| Formato en pesos (`pesos`) y valor en bodega (`valor` = último precio × stock) | `frontend/src/components/Productos/formato.ts` |
 | Informes en pantalla y exportación a PDF y Excel | `frontend/src/components/Informes/` |
 | Componentes de cada página (por ejemplo, las columnas de la tabla de productos) | `frontend/src/components/<Dominio>/`, como `frontend/src/components/Productos/` |
 | Pruebas end-to-end | `frontend/tests/` |

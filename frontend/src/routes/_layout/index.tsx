@@ -4,7 +4,8 @@ import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react"
 import { type ReactNode, Suspense, useRef, useState } from "react"
 
 import { AlertasService, InformesService, TransaccionesService } from "@/client"
-import { ListaLotes, Panel, TablaReponer } from "@/components/Dashboard/Alertas"
+import { ListaLotes, TablaReponer, Vacio } from "@/components/Dashboard/Alertas"
+import { MasMovidos } from "@/components/Dashboard/MasMovidos"
 import { hoy, limites } from "@/components/Informes/periodo"
 import { pesos, valor as valorProducto } from "@/components/Productos/formato"
 import { cantidadConSigno, horaCorta } from "@/components/Transacciones/formato"
@@ -92,7 +93,8 @@ function Cifra({ n, alerta = false }: { n: number; alerta?: boolean }) {
 
 function DashboardContent() {
   const { desde, hasta } = limites(hoy())
-  // Medianoche local de hace 30 días, para ordenar «Reponer» por consumo
+  // Medianoche local de hace 30 días, para «Más movidos» y para ordenar
+  // «Reponer» por consumo
   const hace30 = new Date(desde)
   hace30.setDate(hace30.getDate() - 30)
   // Las cinco peticiones salen a la vez: con useSuspenseQuery por separado,
@@ -206,13 +208,9 @@ function DashboardContent() {
             {pesos.format(inventario)}
           </span>
           <span className="text-xs text-muted-foreground">
-            {sinPrecio === 0
-              ? "al precio de hoy"
-              : plural(
-                  sinPrecio,
-                  "producto sin precio",
-                  "productos sin precio",
-                )}
+            Al último precio de cada producto
+            {sinPrecio > 0 &&
+              ` · ${plural(sinPrecio, "producto sin precio", "productos sin precio")}`}
           </span>
         </Tarjeta>
         <Tarjeta titulo="Atender">
@@ -303,56 +301,78 @@ function DashboardContent() {
             </TabsContent>
           </Tabs>
         </section>
-        <div className="min-w-0">
-          <Panel
-            id="titulo-movimientos"
-            titulo="Movimientos de hoy"
-            contador={
+        {/* Dos pestañas en un panel y no otro bloque: el dashboard del
+            administrador recibirá además lo de contabilidad (plan 2027) */}
+        <section
+          aria-labelledby="titulo-movimientos"
+          className="min-w-0 overflow-hidden rounded-xl border bg-card"
+        >
+          <Tabs defaultValue="hoy" className="gap-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
+              <h2 id="titulo-movimientos" className="text-base font-semibold">
+                Movimientos
+              </h2>
+              <TabsList>
+                <TabsTrigger value="hoy">Hoy</TabsTrigger>
+                <TabsTrigger value="mas-movidos">Más movidos</TabsTrigger>
+              </TabsList>
+            </div>
+            <TabsContent value="hoy">
+              {movimientos.data.length === 0 ? (
+                <Vacio>Todavía no hay movimientos hoy.</Vacio>
+              ) : (
+                <ul>
+                  {movimientos.data.slice(0, 8).map((t) => {
+                    const p = porId.get(t.producto_id)
+                    return (
+                      <li
+                        key={t.id}
+                        className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t px-5 py-2.5"
+                      >
+                        <time
+                          dateTime={t.fecha}
+                          className="text-xs text-muted-foreground tabular-nums"
+                        >
+                          {horaCorta(t.fecha)}
+                        </time>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium">
+                            {p?.nombre ?? "Producto no disponible"}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {t.tipo === "entrada" ? "Entrada" : "Salida"}
+                            {t.es_ajuste && " (ajuste)"} · {t.usuario}
+                          </span>
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums whitespace-nowrap">
+                          {cantidadConSigno(t, p?.unidad)}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </TabsContent>
+            <TabsContent value="mas-movidos">
+              <p className="px-5 pb-3 text-sm text-muted-foreground">
+                Entradas y salidas registradas en los últimos 30 días.
+              </p>
+              <MasMovidos
+                resumen={resumen.data.filter(
+                  (r) => !porId.get(r.producto_id)?.eliminado_en,
+                )}
+              />
+            </TabsContent>
+            <div className="border-t px-5 py-3 text-sm">
               <Link
                 to="/informes"
-                className="shrink-0 text-sm font-medium underline-offset-4 hover:underline"
+                className="font-medium underline-offset-4 hover:underline"
               >
-                Informe del día
+                Ver en Informes
               </Link>
-            }
-            vacio={
-              movimientos.data.length === 0
-                ? "Todavía no hay movimientos hoy."
-                : undefined
-            }
-          >
-            <ul>
-              {movimientos.data.slice(0, 8).map((t) => {
-                const p = porId.get(t.producto_id)
-                return (
-                  <li
-                    key={t.id}
-                    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t px-5 py-2.5"
-                  >
-                    <time
-                      dateTime={t.fecha}
-                      className="text-xs text-muted-foreground tabular-nums"
-                    >
-                      {horaCorta(t.fecha)}
-                    </time>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">
-                        {p?.nombre ?? "Producto no disponible"}
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {t.tipo === "entrada" ? "Entrada" : "Salida"}
-                        {t.es_ajuste && " (ajuste)"} · {t.usuario}
-                      </span>
-                    </span>
-                    <span className="text-sm font-semibold tabular-nums whitespace-nowrap">
-                      {cantidadConSigno(t, p?.unidad)}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          </Panel>
-        </div>
+            </div>
+          </Tabs>
+        </section>
       </div>
     </>
   )

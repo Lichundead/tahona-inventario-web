@@ -150,7 +150,9 @@ def create_producto(*, session: SessionDep, producto_in: ProductoCreate) -> Any:
             detail=f"Ya existe un producto eliminado llamado {eliminado.nombre}. "
             "Restáuralo desde Productos > Eliminados",
         )
-    producto = Producto.model_validate(producto_in)
+    producto = Producto.model_validate(
+        producto_in, update={"precio_promedio": producto_in.precio_unitario}
+    )
     session.add(producto)
     # Un producto nuevo empieza con stock 0, así que un stock_minimo > 0 abre su
     # alerta enseguida
@@ -181,6 +183,9 @@ def update_producto(
         raise HTTPException(status_code=422, detail="Los campos no pueden ser nulos")
     _check_categoria(session, producto_in.categoria_id)
     producto.sqlmodel_update(datos)
+    # Sin precio no hay promedio, y el primer precio es también el promedio
+    if not producto.precio_unitario or not producto.precio_promedio:
+        producto.precio_promedio = producto.precio_unitario
     session.add(producto)
     # Cambiar el stock_minimo o alerta_caducidad puede abrir o cerrar alertas sin
     # ningún movimiento

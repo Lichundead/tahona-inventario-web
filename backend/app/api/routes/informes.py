@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AwareDatetime
+from sqlalchemy import extract
 from sqlmodel import case, col, func, or_, select
 
 from app import crud
@@ -61,6 +62,7 @@ def read_resumen(
                 cantidad,
             ).label("mermas"),
             suma(en_periodo & ajuste, crud._cantidad_con_signo()).label("ajustes"),
+            suma(en_periodo & ~ajuste, 1).label("movimientos"),
             suma(en_periodo & (tipo == TipoTransaccion.entrada), 1).label(
                 "mov_entradas"
             ),
@@ -78,6 +80,7 @@ def read_resumen(
             func.coalesce(movimientos.c.salidas, 0),
             func.coalesce(movimientos.c.mermas, 0),
             func.coalesce(movimientos.c.ajustes, 0),
+            func.coalesce(movimientos.c.movimientos, 0),
             func.coalesce(movimientos.c.mov_entradas, 0),
             func.coalesce(movimientos.c.mov_salidas, 0),
         )
@@ -102,6 +105,7 @@ def read_resumen(
         salidas,
         mermas,
         ajustes,
+        registrados,
         mov_entradas,
         mov_salidas,
     ) in filas:
@@ -119,7 +123,9 @@ def read_resumen(
                 ajustes=ajustes,
                 stock_final=inicial + entradas - salidas + ajustes,
                 stock_minimo=producto.stock_minimo,
+                movimientos=registrados,
                 precio_unitario=producto.precio_unitario,
+                precio_promedio=producto.precio_promedio,
             )
         )
     return ResumenPublic(
@@ -129,3 +135,23 @@ def read_resumen(
         salidas=total_salidas,
         data=data,
     )
+
+
+@router.get("/dias", response_model=dict[int, int])
+def read_dias(session: SessionDep, desde: AwareDatetime, hasta: AwareDatetime) -> Any:
+    """
+    How many movements, ajustes included, each day of [desde, hasta) had. Day 0
+    starts at `desde`, so the server needs no time zone. Empty days are left out.
+    """
+    # shortcut: días de 24 h; tras un cambio de hora, el resto del periodo se corre
+    # una hora (en Colombia no hay). Si la app se usa en un país así, recibir la zona y agrupar por fecha
+    fecha = col(Transaccion.fecha)
+    dia = func.floor(extract("epoch", fecha - desde) / 86400).label("dia")
+    filas = session.exec(
+        select(dia, func.count())
+        .where(fecha >= desde, fecha < hasta)
+        # Por nombre: con la expresión, sus parámetros irían repetidos y Postgres
+        # no la reconocería como la misma del SELECT
+        .group_by("dia")
+    ).all()
+    return dict(filas)

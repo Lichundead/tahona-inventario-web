@@ -3,6 +3,7 @@ import {
   createProducto,
   createProductoPorVencer,
   findRow,
+  registrarEntrada,
   valorInventario,
 } from "./utils/inventario"
 
@@ -107,9 +108,9 @@ test("Descarta una alerta de caducidad tras confirmar", async ({
   request,
 }) => {
   const { producto } = await createProductoPorVencer(request)
-  // Solo la pestaña: «Movimientos de hoy» también lista el producto
+  // Solo este panel: el de Movimientos también lista el producto
   const alerta = page
-    .getByRole("tabpanel")
+    .getByRole("region", { name: "Pendientes" })
     .getByRole("listitem")
     .filter({ hasText: producto.nombre })
   const abrir = alerta.getByRole("button", {
@@ -142,7 +143,7 @@ test("Un lote vencido sale en Vencidos y no en Por vencer", async ({
 }) => {
   const { producto } = await createProductoPorVencer(request, -2)
   const alerta = page
-    .getByRole("tabpanel")
+    .getByRole("region", { name: "Pendientes" })
     .getByRole("listitem")
     .filter({ hasText: producto.nombre })
 
@@ -167,7 +168,7 @@ test("Un lote vencido sale en Vencidos y no en Por vencer", async ({
 test("Da de baja un lote vencido como merma", async ({ page, request }) => {
   const { producto } = await createProductoPorVencer(request, -2)
   const alerta = page
-    .getByRole("tabpanel")
+    .getByRole("region", { name: "Pendientes" })
     .getByRole("listitem")
     .filter({ hasText: producto.nombre })
   const dialogo = page.getByRole("dialog")
@@ -224,4 +225,37 @@ test("Muestra el valor del inventario y enlaza al catálogo", async ({
   // El ::after del enlace cubre la tarjeta: un clic en cualquier punto navega
   await tarjeta.click()
   await expect(page).toHaveURL(/\/productos$/)
+})
+
+test("Más movidos ordena por número de movimientos, en el dashboard y en el mes", async ({
+  page,
+  request,
+}) => {
+  // Las demás pruebas registran 1 a 3 movimientos por producto: 9 va arriba.
+  // El otro mueve mucha más cantidad en una sola entrada y no lo pasa
+  const { producto } = await createProducto(request)
+  const { producto: otro } = await createProducto(request, { entrada: 500 })
+  for (let i = 0; i < 9; i++) await registrarEntrada(request, producto.id, 1)
+
+  await page.goto("/")
+  await page.getByRole("tab", { name: "Más movidos" }).click()
+  const enDashboard = page
+    .getByRole("tabpanel", { name: "Más movidos" })
+    .getByRole("listitem")
+    .filter({ hasText: producto.nombre })
+  await expect(enDashboard).toContainText("9 movimientos")
+  await expect(enDashboard).toContainText("Entraron 9 · salieron 0 unidad")
+
+  await page.goto("/informes")
+  await page.getByRole("tab", { name: "Mes" }).click()
+  const lista = page.getByRole("region", { name: "Más movidos" })
+  await expect(
+    lista.getByRole("listitem").filter({ hasText: producto.nombre }),
+  ).toContainText("9 movimientos")
+  const nombres = await lista.getByRole("listitem").allInnerTexts()
+  const pos = (n: string) => nombres.findIndex((t) => t.includes(n))
+  expect(pos(producto.nombre)).toBeGreaterThanOrEqual(0)
+  expect(
+    pos(otro.nombre) === -1 || pos(otro.nombre) > pos(producto.nombre),
+  ).toBe(true)
 })

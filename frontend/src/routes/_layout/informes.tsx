@@ -9,6 +9,8 @@ import { Suspense, useState } from "react"
 
 import { InformesService } from "@/client"
 import { DataTable } from "@/components/Common/DataTable"
+import { Panel } from "@/components/Dashboard/Alertas"
+import { MasMovidos } from "@/components/Dashboard/MasMovidos"
 import { columns, valorFinal, valorMermas } from "@/components/Informes/columns"
 import {
   exportarExcel,
@@ -22,8 +24,8 @@ import {
   mesActual,
   ultimosMeses,
 } from "@/components/Informes/periodo"
+import { SelectorDia } from "@/components/Informes/SelectorDia"
 import { pesos } from "@/components/Productos/formato"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import {
@@ -122,7 +124,7 @@ function Resumen({ periodo }: { periodo: string }) {
         <Total
           etiqueta="Mermas"
           valor={pesos.format(valorBotado)}
-          detalle={`${conMerma} ${conMerma === 1 ? "producto" : "productos"}, al precio de hoy`}
+          detalle={`${conMerma} ${conMerma === 1 ? "producto" : "productos"}, al último precio`}
         />
         <Total
           etiqueta="Productos con movimiento"
@@ -132,7 +134,7 @@ function Resumen({ periodo }: { periodo: string }) {
         <Total
           etiqueta="Valor al cierre"
           valor={pesos.format(valorCierre)}
-          detalle="todo el inventario, al precio de hoy"
+          detalle="todo el inventario, al último precio"
         />
       </div>
       <section
@@ -164,6 +166,13 @@ function Resumen({ periodo }: { periodo: string }) {
         </div>
         <DataTable columns={columns} data={resumen.data} />
       </section>
+      <Panel
+        id="titulo-mas-movidos"
+        titulo="Más movidos"
+        descripcion={`Entradas y salidas registradas, ${etiqueta(periodo)}`}
+      >
+        <MasMovidos resumen={resumen.data} />
+      </Panel>
     </div>
   )
 }
@@ -192,15 +201,7 @@ function Informes() {
           <TabsTrigger value="mes">Mes</TabsTrigger>
         </TabsList>
         <TabsContent value="dia" className="flex flex-col gap-2">
-          <Label htmlFor="informe-dia">Fecha</Label>
-          <Input
-            id="informe-dia"
-            type="date"
-            className="w-fit"
-            max={hoy()}
-            value={dia}
-            onChange={(e) => setDia(e.target.value)}
-          />
+          <SelectorDia dia={dia} onChange={setDia} />
         </TabsContent>
         <TabsContent value="mes" className="flex flex-col gap-2">
           <Label htmlFor="informe-mes">Mes</Label>

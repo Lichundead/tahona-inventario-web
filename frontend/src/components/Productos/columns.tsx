@@ -3,6 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table"
 import { ArrowDownToLine } from "lucide-react"
 
 import type { ProductoPublic } from "@/client"
+import { CeldaDoble } from "@/components/Common/CeldaDoble"
 import type { DataTableFeatures } from "@/components/Common/DataTable"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -40,42 +41,52 @@ export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
     accessorKey: "stock",
     header: () => <span className="block text-right">Stock</span>,
     cell: ({ row }) => (
-      <span
-        className={cn(
-          "block text-right font-semibold tabular-nums",
-          stockBajo(row.original) && "text-destructive",
-        )}
+      <CeldaDoble
+        detalle={`Mín. ${row.original.stock_minimo ?? 0} ${row.original.unidad}`}
       >
-        {row.original.stock ?? 0} {row.original.unidad}
-      </span>
+        <span className={cn(stockBajo(row.original) && "text-destructive")}>
+          {row.original.stock ?? 0} {row.original.unidad}
+        </span>
+      </CeldaDoble>
     ),
   },
   {
-    accessorKey: "stock_minimo",
-    header: () => <span className="block text-right">Mínimo</span>,
-    cell: ({ row }) => (
-      <span className="block text-right tabular-nums text-muted-foreground">
-        {row.original.stock_minimo ?? 0} {row.original.unidad}
+    accessorKey: "precio_unitario",
+    // En dos líneas para que la tabla quepa en un portátil de 13"
+    header: () => (
+      <span className="block text-right">
+        Precio
+        <br />
+        unitario
       </span>
     ),
-  },
-  {
-    id: "valor",
-    header: () => <span className="block text-right">Valor</span>,
     cell: ({ row }) =>
       row.original.precio_unitario ? (
-        <span className="block text-right tabular-nums">
-          <span className="block font-semibold">
-            {pesos.format(valor(row.original))}
-          </span>
-          <span className="block text-xs text-muted-foreground">
-            {pesos.format(row.original.precio_unitario)} c/u
-          </span>
-        </span>
+        <CeldaDoble
+          detalle={`Prom. ${pesos.format(row.original.precio_promedio)}`}
+        >
+          {pesos.format(row.original.precio_unitario)}
+        </CeldaDoble>
       ) : (
         <span className="block text-right text-muted-foreground">
           Sin precio
         </span>
+      ),
+  },
+  {
+    id: "valor",
+    header: () => <span className="block text-right">Precio total</span>,
+    cell: ({ row }) =>
+      row.original.precio_unitario ? (
+        <CeldaDoble
+          detalle={`Prom. ${pesos.format(
+            row.original.precio_promedio * (row.original.stock ?? 0),
+          )}`}
+        >
+          {pesos.format(valor(row.original))}
+        </CeldaDoble>
+      ) : (
+        <span className="block text-right text-muted-foreground">—</span>
       ),
   },
   {

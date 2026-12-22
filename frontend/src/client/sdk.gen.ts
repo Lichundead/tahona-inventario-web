@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { alertasCerrarAlertaData, alertasCerrarAlertaErrors, alertasCerrarAlertaResponses, alertasDarDeBajaData, alertasDarDeBajaErrors, alertasDarDeBajaResponses, alertasReadAlertasData, alertasReadAlertasErrors, alertasReadAlertasResponses, categoriasCreateCategoriaData, categoriasCreateCategoriaErrors, categoriasCreateCategoriaResponses, categoriasDeleteCategoriaData, categoriasDeleteCategoriaErrors, categoriasDeleteCategoriaResponses, categoriasReadCategoriasData, categoriasReadCategoriasErrors, categoriasReadCategoriasResponses, categoriasUpdateCategoriaData, categoriasUpdateCategoriaErrors, categoriasUpdateCategoriaResponses, informesReadResumenData, informesReadResumenErrors, informesReadResumenResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginLogoutData, loginLogoutResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productosCargarPlantillaData, productosCargarPlantillaErrors, productosCargarPlantillaResponses, productosCreateProductoData, productosCreateProductoErrors, productosCreateProductoResponses, productosDeleteProductoData, productosDeleteProductoErrors, productosDeleteProductoResponses, productosReadProductoData, productosReadProductoErrors, productosReadProductoResponses, productosReadProductosData, productosReadProductosErrors, productosReadProductosResponses, productosRestaurarProductoData, productosRestaurarProductoErrors, productosRestaurarProductoResponses, productosUpdateProductoData, productosUpdateProductoErrors, productosUpdateProductoResponses, transaccionesCreateTransaccionData, transaccionesCreateTransaccionErrors, transaccionesCreateTransaccionResponses, transaccionesReadTransaccionesData, transaccionesReadTransaccionesErrors, transaccionesReadTransaccionesResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { alertasCerrarAlertaData, alertasCerrarAlertaErrors, alertasCerrarAlertaResponses, alertasDarDeBajaData, alertasDarDeBajaErrors, alertasDarDeBajaResponses, alertasReadAlertasData, alertasReadAlertasErrors, alertasReadAlertasResponses, categoriasCreateCategoriaData, categoriasCreateCategoriaErrors, categoriasCreateCategoriaResponses, categoriasDeleteCategoriaData, categoriasDeleteCategoriaErrors, categoriasDeleteCategoriaResponses, categoriasReadCategoriasData, categoriasReadCategoriasErrors, categoriasReadCategoriasResponses, categoriasUpdateCategoriaData, categoriasUpdateCategoriaErrors, categoriasUpdateCategoriaResponses, informesReadDiasData, informesReadDiasErrors, informesReadDiasResponses, informesReadResumenData, informesReadResumenErrors, informesReadResumenResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginLogoutData, loginLogoutResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productosCargarPlantillaData, productosCargarPlantillaErrors, productosCargarPlantillaResponses, productosCreateProductoData, productosCreateProductoErrors, productosCreateProductoResponses, productosDeleteProductoData, productosDeleteProductoErrors, productosDeleteProductoResponses, productosReadProductoData, productosReadProductoErrors, productosReadProductoResponses, productosReadProductosData, productosReadProductosErrors, productosReadProductosResponses, productosRestaurarProductoData, productosRestaurarProductoErrors, productosRestaurarProductoResponses, productosUpdateProductoData, productosUpdateProductoErrors, productosUpdateProductoResponses, transaccionesCreateTransaccionData, transaccionesCreateTransaccionErrors, transaccionesCreateTransaccionResponses, transaccionesReadTransaccionesData, transaccionesReadTransaccionesErrors, transaccionesReadTransaccionesResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -462,7 +462,7 @@ export class TransaccionesService {
      * Create Transaccion
      *
      * Registra una entrada o una salida. El stock se recalcula y las alertas se
-     * actualizan.
+     * actualizan. Una entrada con costo_unitario actualiza los precios del producto.
      */
     public static createTransaccion<ThrowOnError extends boolean = true>(options: Options<transaccionesCreateTransaccionData, ThrowOnError>): RequestResult<transaccionesCreateTransaccionResponses, transaccionesCreateTransaccionErrors, ThrowOnError> {
         return (options.client ?? client).post<transaccionesCreateTransaccionResponses, transaccionesCreateTransaccionErrors, ThrowOnError>({
@@ -543,6 +543,21 @@ export class InformesService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/informes/resumen',
+            ...options
+        });
+    }
+    
+    /**
+     * Read Dias
+     *
+     * How many movements, ajustes included, each day of [desde, hasta) had. Day 0
+     * starts at `desde`, so the server needs no time zone. Empty days are left out.
+     */
+    public static readDias<ThrowOnError extends boolean = true>(options: Options<informesReadDiasData, ThrowOnError>): RequestResult<informesReadDiasResponses, informesReadDiasErrors, ThrowOnError> {
+        return (options.client ?? client).get<informesReadDiasResponses, informesReadDiasErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/informes/dias',
             ...options
         });
     }

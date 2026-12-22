@@ -14,6 +14,29 @@ export const pesos = new Intl.NumberFormat("es-CO", {
   maximumFractionDigits: 0,
 })
 
-// Lo que vale lo que hay en bodega, al precio de hoy
+// Lo que vale lo que hay en bodega, al último precio. Es el que se suma en los
+// totales del inventario
 export const valor = (p: ProductoPublic) =>
   (p.precio_unitario ?? 0) * (p.stock ?? 0)
+
+// Precio promedio del producto si entra esa cantidad a ese costo. Solo para la
+// vista previa: el que se guarda lo calcula crud.registrar_transaccion, con la
+// misma fórmula
+export function promedioCon(
+  p: ProductoPublic,
+  cantidad: number,
+  costo: number,
+) {
+  const stock = p.stock ?? 0
+  return p.precio_promedio
+    ? Math.round(
+        (stock * p.precio_promedio + cantidad * costo) / (stock + cantidad),
+      )
+    : costo
+}
+
+// Pesos sin centavos escritos con o sin puntos de miles, o undefined si no lo
+// son. Va con InputPesos
+const PESOS = /^(0|[1-9]\d*|[1-9]\d{0,2}(\.\d{3})+)$/
+export const leerPesos = (texto = "") =>
+  PESOS.test(texto.trim()) ? Number(texto.replace(/\./g, "")) : undefined
