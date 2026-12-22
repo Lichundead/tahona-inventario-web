@@ -5,13 +5,8 @@ import { Suspense, useState } from "react"
 
 import { DataTable } from "@/components/Common/DataTable"
 import Categorias from "@/components/Productos/Categorias"
-import {
-  columns,
-  type ProductoTableData,
-  pesos,
-  stockBajo,
-  valor,
-} from "@/components/Productos/columns"
+import { columns, type ProductoTableData } from "@/components/Productos/columns"
+import { pesos, stockBajo, valor } from "@/components/Productos/formato"
 import ProductoForm from "@/components/Productos/ProductoForm"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"

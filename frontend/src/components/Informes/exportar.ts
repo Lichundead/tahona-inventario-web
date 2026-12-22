@@ -6,7 +6,7 @@ import {
   TransaccionesService,
   type TransaccionPublic,
 } from "@/client"
-import { pesos } from "@/components/Productos/columns"
+import { pesos } from "@/components/Productos/formato"
 import { categoriasQueryOptions, productosQueryOptions } from "@/lib/queries"
 import logoUrl from "/assets/images/tahona-logo.webp"
 import { valorFinal, valorMermas } from "./columns"

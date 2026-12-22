@@ -1,13 +1,13 @@
 import { CategoriasService, ProductosService } from "@/client"
 
 // La comparte el diálogo de categorías: una categoría nueva aparece enseguida en
-// los selectores (Categorias y CargaInicial invalidan la clave).
-// 5 minutos de vigencia evitan repetir GET /categorias/ al cambiar de vista.
+// los selectores (Categorias y CargaInicial invalidan la clave). Sin staleTime:
+// se revalida junto a los productos, así uno con una categoría creada en otro
+// equipo no sale sin nombre.
 export const categoriasQueryOptions = {
   queryKey: ["categorias"],
   queryFn: async () =>
     (await CategoriasService.readCategorias({ query: { limit: 1000 } })).data,
-  staleTime: 5 * 60 * 1000,
 }
 
 // Misma clave que la página de productos y el dashboard, así comparten la caché.

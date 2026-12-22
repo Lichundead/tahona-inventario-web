@@ -12,6 +12,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { pesos, stockBajo, valor } from "./formato"
 import { ProductoActionsMenu } from "./ProductoActionsMenu"
 import { RestaurarProducto } from "./RestaurarProducto"
 
@@ -19,21 +20,6 @@ import { RestaurarProducto } from "./RestaurarProducto"
 export type ProductoTableData = ProductoPublic & {
   categoria: string
 }
-
-// RN-10: la misma regla con que el backend abre la alerta de stock mínimo
-export const stockBajo = (p: ProductoPublic) =>
-  (p.stock ?? 0) < (p.stock_minimo ?? 0)
-
-// Costo en pesos colombianos, sin centavos
-export const pesos = new Intl.NumberFormat("es-CO", {
-  style: "currency",
-  currency: "COP",
-  maximumFractionDigits: 0,
-})
-
-// Lo que vale lo que hay en bodega, al precio de hoy
-export const valor = (p: ProductoPublic) =>
-  (p.precio_unitario ?? 0) * (p.stock ?? 0)
 
 export const columns: ColumnDef<DataTableFeatures, ProductoTableData>[] = [
   {

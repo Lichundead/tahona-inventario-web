@@ -89,16 +89,15 @@ test("Descarga el resumen de un día en PDF", async ({ page, request }) => {
   )
 })
 
-test("Informes no pide /transacciones al cargar y la navegación reutiliza usuario y categorías", async ({
+test("Informes no pide /transacciones al cargar y la navegación reutiliza el usuario", async ({
   page,
 }) => {
-  const conteo = { me: 0, categorias: 0, transaccionesEnInformes: 0 }
+  const conteo = { me: 0, transaccionesEnInformes: 0 }
   let enInformes = false
 
   page.on("request", (req) => {
     const url = new URL(req.url())
     if (url.pathname === "/api/v1/users/me") conteo.me++
-    if (url.pathname === "/api/v1/categorias/") conteo.categorias++
     if (enInformes && url.pathname === "/api/v1/transacciones/") {
       conteo.transaccionesEnInformes++
     }
@@ -116,5 +115,4 @@ test("Informes no pide /transacciones al cargar y la navegación reutiliza usuar
 
   expect(conteo.transaccionesEnInformes).toBe(0)
   expect(conteo.me).toBe(1)
-  expect(conteo.categorias).toBe(1)
 })

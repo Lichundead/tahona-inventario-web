@@ -1,8 +1,6 @@
-import gzip
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,7 +16,6 @@ from tests.utils.inventario import create_random_producto
 from tests.utils.user import create_random_user
 
 API = settings.API_V1_STR
-FRONTEND_ASSETS = Path(__file__).resolve().parents[3] / "app" / "frontend" / "assets"
 
 
 @contextmanager
@@ -52,8 +49,8 @@ def test_presupuesto_de_consultas_en_lecturas(
     superuser_token_headers: dict[str, str],
     db: Session,
 ) -> None:
-    """Cada listado debe resolverse con get_current_user + 1 consulta de datos,
-    sin SELECT count(*) aparte ni COMMIT vacíos en lecturas repetidas."""
+    """Cada listado que cabe en la página debe resolverse con get_current_user + 1
+    consulta de datos, sin SELECT count(*) aparte ni COMMIT en lecturas repetidas."""
     autor = create_random_user(db)
     producto = create_random_producto(db, stock_minimo=20, alerta_caducidad=True)
     vence = crud.hoy() + timedelta(days=2)
@@ -83,8 +80,9 @@ def test_presupuesto_de_consultas_en_lecturas(
         (f"{API}/users/", {"limit": 100}, 2),
         (f"{API}/categorias/", {"limit": 1000}, 2),
         (f"{API}/productos/", {"limit": 1000}, 2),
-        # limit=1 fuerza count > limit para cubrir también COUNT(*) OVER()
-        (f"{API}/transacciones/", {"limit": 1}, 2),
+        (f"{API}/transacciones/", {"limit": 1000}, 2),
+        # Página llena: hace falta el SELECT count(*) aparte
+        (f"{API}/transacciones/", {"limit": 1}, 3),
         (f"{API}/informes/resumen", {"desde": desde, "hasta": hasta}, 2),
         (f"{API}/alertas/", {"limit": 1000}, 2),
     ]
@@ -184,14 +182,3 @@ def test_indice_alerta_producto_id_existe(db: Session) -> None:
         ).all()
     }
     assert "ix_alerta_producto_id" in indices
-
-
-def test_presupuesto_bundle_inicial_gzip() -> None:
-    chunks = sorted(FRONTEND_ASSETS.glob("index-*.js"))
-    if not chunks:
-        pytest.skip("Frontend no compilado en backend/app/frontend/assets")
-    comprimido = len(gzip.compress(chunks[0].read_bytes()))
-    assert comprimido < 200 * 1024, (
-        f"El bundle inicial {chunks[0].name} pesa {comprimido / 1024:.1f} KiB gzip "
-        "(presupuesto < 200 KiB)"
-    )

@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table"
 
 import type { ResumenProducto } from "@/client"
 import type { DataTableFeatures } from "@/components/Common/DataTable"
-import { pesos } from "@/components/Productos/columns"
+import { pesos } from "@/components/Productos/formato"
 
 // Stock al cierre por el precio de hoy, no el del periodo
 export const valorFinal = (r: ResumenProducto) =>

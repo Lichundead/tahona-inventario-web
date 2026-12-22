@@ -31,8 +31,6 @@ const formSchema = z.object({
     .min(8, { message: "La contraseña debe tener al menos 8 caracteres" }),
 }) satisfies z.ZodType<AccessToken>
 
-type FormData = z.infer<typeof formSchema>
-
 export const Route = createFileRoute("/login")({
   component: Login,
   beforeLoad: async () => {
@@ -52,6 +50,9 @@ export const Route = createFileRoute("/login")({
 })
 
 function Login() {
+  // Dentro del componente: a nivel de módulo, el divisor de rutas deja el esquema
+  // (y con él Zod) en el chunk inicial
+  type FormData = z.infer<typeof formSchema>
   const { loginMutation } = useAuth()
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),

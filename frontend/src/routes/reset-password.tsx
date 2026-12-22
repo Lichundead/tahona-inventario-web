@@ -25,10 +25,6 @@ import useCustomToast from "@/hooks/useCustomToast"
 import { z } from "@/lib/zod"
 import { handleError } from "@/utils"
 
-const searchSchema = z.object({
-  token: z.string().catch(""),
-})
-
 // Un solo campo: el botón Mostrar sirve para revisarla, en vez de escribirla dos
 // veces
 const formSchema = z.object({
@@ -38,11 +34,12 @@ const formSchema = z.object({
     .min(8, { message: "La contraseña debe tener al menos 8 caracteres" }),
 })
 
-type FormData = z.infer<typeof formSchema>
-
 export const Route = createFileRoute("/reset-password")({
   component: ResetPassword,
-  validateSearch: searchSchema,
+  // Sin Zod: lo que se usa al definir la ruta va al chunk inicial de toda la app
+  validateSearch: (search: Record<string, unknown>): { token: string } => ({
+    token: typeof search.token === "string" ? search.token : "",
+  }),
   beforeLoad: async ({ search }) => {
     if (isLoggedIn()) {
       throw redirect({ to: "/" })
@@ -61,6 +58,9 @@ export const Route = createFileRoute("/reset-password")({
 })
 
 function ResetPassword() {
+  // Dentro del componente: a nivel de módulo, el divisor de rutas deja el esquema
+  // (y con él Zod) en el chunk inicial
+  type FormData = z.infer<typeof formSchema>
   const { token } = Route.useSearch()
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const navigate = useNavigate()

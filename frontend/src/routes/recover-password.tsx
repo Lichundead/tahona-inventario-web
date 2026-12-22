@@ -28,8 +28,6 @@ const formSchema = z.object({
   email: z.email({ message: "Correo electrónico no válido" }),
 })
 
-type FormData = z.infer<typeof formSchema>
-
 export const Route = createFileRoute("/recover-password")({
   component: RecoverPassword,
   beforeLoad: async () => {
@@ -49,6 +47,9 @@ export const Route = createFileRoute("/recover-password")({
 })
 
 function RecoverPassword() {
+  // Dentro del componente: a nivel de módulo, el divisor de rutas deja el esquema
+  // (y con él Zod) en el chunk inicial
+  type FormData = z.infer<typeof formSchema>
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     defaultValues: {

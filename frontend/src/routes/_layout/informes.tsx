@@ -22,7 +22,7 @@ import {
   mesActual,
   ultimosMeses,
 } from "@/components/Informes/periodo"
-import { pesos } from "@/components/Productos/columns"
+import { pesos } from "@/components/Productos/formato"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
