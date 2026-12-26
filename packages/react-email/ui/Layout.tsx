@@ -9,7 +9,7 @@ import {
   Row,
   Section,
   Text,
-} from "@react-email/components"
+} from "react-email"
 
 type LayoutProps = React.PropsWithChildren & {
   title: string
@@ -25,8 +25,9 @@ export const Layout = ({ title, preview, reason, children }: LayoutProps) => {
         <title>{title}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       </Head>
-      {preview ? <Preview>{preview}</Preview> : null}
-      <Body style={bodyStyle}>
+      {/* Por defecto, Preview añade otro <title> y Body marca el correo como inglés */}
+      {preview ? <Preview useTitleTag={false}>{preview}</Preview> : null}
+      <Body lang="es" style={bodyStyle}>
         <Container style={containerStyle}>
           <Section style={headerStyle}>
             <Row>
