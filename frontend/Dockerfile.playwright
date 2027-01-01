@@ -17,6 +17,6 @@ WORKDIR /app/frontend
 RUN bun install
 
 # Cada @playwright/test pide su navegador: si Dependabot lo sube y la imagen se queda atrás, lo baja aquí
-RUN bunx playwright install --with-deps chromium
+RUN bunx playwright install chromium
 
 COPY ./frontend /app/frontend
