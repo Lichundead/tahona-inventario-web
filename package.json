@@ -6,11 +6,12 @@
     "frontend",
     "packages/*"
   ],
-  "//": "overrides: parches de seguridad (bun audit) que sus dependientes fijan en versiones vulnerables. Quitar cada uno cuando el dependiente lo suba: cross-spawn y js-yaml (@hey-api), ws (socket.io-adapter de react-email)",
+  "//": "overrides: parches de seguridad (bun audit) que sus dependientes fijan en versiones vulnerables. Quitar cada uno cuando el dependiente lo suba: cross-spawn y js-yaml (@hey-api), domutils (html-to-text de react-email; salto mayor: https://github.com/html-to-text/node-html-to-text/issues/332), ws (socket.io-adapter de react-email)",
   "overrides": {
     "cross-spawn": "^7.1.1",
+    "domutils": "^4.1.0",
     "js-yaml": "^4.3.2",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   },
   "scripts": {
     "dev": "bun run --filter frontend dev",
