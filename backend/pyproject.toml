@@ -28,7 +28,7 @@ dev = [
     "ty>=1.4.0",
     "ruff<1.0.0,>=0.16.0",
     "coverage<8.0.0,>=7.4.3",
-    "types-openpyxl>=3.1.5.20261204",
+    "types-openpyxl>=3.1.5.20261220",
 ]
 
 [build-system]
